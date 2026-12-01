@@ -48,6 +48,7 @@ export default defineConfig({
         { label: 'Runbooks', items: ['runbooks', 'runbooks/how-to-use', 'runbooks/decisions'] },
         { label: 'AWS', items: [{ autogenerate: { directory: 'runbooks/aws' } }] },
         { label: 'Homelab', items: [{ autogenerate: { directory: 'runbooks/homelab' } }] },
+        { label: 'Java', items: [{ autogenerate: { directory: 'runbooks/java' } }] },
         { label: 'About', link: '/about/' },
       ],
     }),

@@ -1,0 +1,258 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "try (var a = openA(); var b = openB()) { … } catch (E1 e) { … } finally { … }",
+    "output": "lang-try-with-resources.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "tw",
+      "type": "backend",
+      "label": "try block",
+      "sublabel": "try-with-resources"
+    },
+    {
+      "id": "a",
+      "type": "database",
+      "label": "Resource a",
+      "sublabel": "AutoCloseable, opened 1st"
+    },
+    {
+      "id": "b",
+      "type": "database",
+      "label": "Resource b",
+      "sublabel": "AutoCloseable, opened 2nd"
+    },
+    {
+      "id": "exc",
+      "type": "security",
+      "label": "Primary exception",
+      "sublabel": "E1 from the body"
+    },
+    {
+      "id": "h",
+      "type": "frontend",
+      "label": "catch / finally",
+      "sublabel": "your handlers"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 300,
+      "label": "Initialise left to right"
+    },
+    {
+      "from": 310,
+      "to": 380,
+      "label": "Body fails"
+    },
+    {
+      "from": 390,
+      "to": 620,
+      "label": "Close in reverse order"
+    },
+    {
+      "from": 630,
+      "to": 800,
+      "label": "Only then: catch, finally"
+    }
+  ],
+  "messages": [
+    {
+      "id": "ia",
+      "from": "tw",
+      "to": "a",
+      "y": 165,
+      "label": "a = openA()",
+      "variant": "default",
+      "note": "Final; closed only if non-null"
+    },
+    {
+      "id": "iar",
+      "from": "a",
+      "to": "tw",
+      "y": 215,
+      "label": "a ready",
+      "variant": "return"
+    },
+    {
+      "id": "ib",
+      "from": "tw",
+      "to": "b",
+      "y": 245,
+      "label": "b = openB()",
+      "variant": "default",
+      "note": "If this throws, a is still closed"
+    },
+    {
+      "id": "ibr",
+      "from": "b",
+      "to": "tw",
+      "y": 290,
+      "label": "b ready",
+      "variant": "return"
+    },
+    {
+      "id": "body",
+      "from": "tw",
+      "to": "exc",
+      "y": 330,
+      "label": "body throws E1",
+      "variant": "emphasis",
+      "note": "Recorded as #primaryExc"
+    },
+    {
+      "id": "cb",
+      "from": "tw",
+      "to": "b",
+      "y": 405,
+      "label": "b.close()",
+      "variant": "default",
+      "note": "Last opened, first closed"
+    },
+    {
+      "id": "cbx",
+      "from": "b",
+      "to": "tw",
+      "y": 455,
+      "label": "throws E2",
+      "variant": "return"
+    },
+    {
+      "id": "sup",
+      "from": "tw",
+      "to": "exc",
+      "y": 485,
+      "label": "E1.addSuppressed(E2)",
+      "variant": "default",
+      "note": "E2 does not replace E1"
+    },
+    {
+      "id": "ca",
+      "from": "tw",
+      "to": "a",
+      "y": 545,
+      "label": "a.close()",
+      "variant": "default",
+      "note": "Runs even though b.close() threw"
+    },
+    {
+      "id": "car",
+      "from": "a",
+      "to": "tw",
+      "y": 595,
+      "label": "closed",
+      "variant": "return"
+    },
+    {
+      "id": "catch",
+      "from": "tw",
+      "to": "h",
+      "y": 650,
+      "label": "catch (E1 e)",
+      "variant": "emphasis",
+      "note": "Both resources are already closed"
+    },
+    {
+      "id": "supp",
+      "from": "h",
+      "to": "exc",
+      "y": 700,
+      "label": "e.getSuppressed()",
+      "variant": "default"
+    },
+    {
+      "id": "suppr",
+      "from": "exc",
+      "to": "h",
+      "y": 730,
+      "label": "[E2]",
+      "variant": "return"
+    },
+    {
+      "id": "fin",
+      "from": "tw",
+      "to": "h",
+      "y": 765,
+      "label": "finally { … }",
+      "variant": "default",
+      "note": "Runs after catch"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "tw",
+      "from": 160,
+      "to": 775,
+      "type": "backend"
+    },
+    {
+      "participant": "a",
+      "from": 160,
+      "to": 220,
+      "type": "database"
+    },
+    {
+      "participant": "b",
+      "from": 240,
+      "to": 295,
+      "type": "database"
+    },
+    {
+      "participant": "b",
+      "from": 400,
+      "to": 460,
+      "type": "database"
+    },
+    {
+      "participant": "exc",
+      "from": 325,
+      "to": 735,
+      "type": "security"
+    },
+    {
+      "participant": "a",
+      "from": 540,
+      "to": 600,
+      "type": "database"
+    },
+    {
+      "participant": "h",
+      "from": 645,
+      "to": 785,
+      "type": "frontend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Order",
+      "items": [
+        "Open left to right, close right to left",
+        "Close runs before your catch and finally blocks"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Who wins",
+      "items": [
+        "Body exception wins; close exceptions become suppressed",
+        "No body exception: the first close exception is thrown",
+        "A failed close never skips the other closes"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Pitfalls",
+      "items": [
+        "A catch on the same try sees close failures too",
+        "Exceptions built with suppression disabled drop them",
+        "printStackTrace() lists them under \"Suppressed:\""
+      ]
+    }
+  ]
+}

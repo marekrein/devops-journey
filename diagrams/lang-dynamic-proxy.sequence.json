@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a java.lang.reflect.Proxy call reaches the target",
+    "output": "lang-dynamic-proxy.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "caller",
+      "type": "external",
+      "label": "Caller",
+      "sublabel": "holds a Repo"
+    },
+    {
+      "id": "factory",
+      "type": "cloud",
+      "label": "Proxy",
+      "sublabel": "java.lang.reflect"
+    },
+    {
+      "id": "proxy",
+      "type": "frontend",
+      "label": "Proxy instance",
+      "sublabel": "generated, implements Repo"
+    },
+    {
+      "id": "handler",
+      "type": "messagebus",
+      "label": "InvocationHandler",
+      "sublabel": "your invoke()"
+    },
+    {
+      "id": "target",
+      "type": "backend",
+      "label": "Target",
+      "sublabel": "RepoImpl"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 250,
+      "label": "Create"
+    },
+    {
+      "from": 260,
+      "to": 520,
+      "label": "Call"
+    },
+    {
+      "from": 530,
+      "to": 780,
+      "label": "Target throws"
+    }
+  ],
+  "messages": [
+    {
+      "id": "np",
+      "from": "caller",
+      "to": "factory",
+      "y": 165,
+      "label": "newProxyInstance(loader, {Repo.class}, h)",
+      "variant": "emphasis",
+      "note": "Interfaces only: a class → IllegalArgumentException"
+    },
+    {
+      "id": "npr",
+      "from": "factory",
+      "to": "caller",
+      "y": 230,
+      "label": "proxy (a Repo, not a RepoImpl)",
+      "variant": "return"
+    },
+    {
+      "id": "call",
+      "from": "caller",
+      "to": "proxy",
+      "y": 275,
+      "label": "repo.find(42)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "inv",
+      "from": "proxy",
+      "to": "handler",
+      "y": 305,
+      "label": "invoke(proxy, Method find, [42])",
+      "variant": "default",
+      "note": "42 boxed to Integer; equals, hashCode, toString arrive here too"
+    },
+    {
+      "id": "mi",
+      "from": "handler",
+      "to": "target",
+      "y": 380,
+      "label": "method.invoke(target, args)",
+      "variant": "default",
+      "note": "Before/after logic lives around this call"
+    },
+    {
+      "id": "mir",
+      "from": "target",
+      "to": "handler",
+      "y": 440,
+      "label": "result",
+      "variant": "return",
+      "note": "Calls on this inside the target skip the proxy"
+    },
+    {
+      "id": "hr",
+      "from": "handler",
+      "to": "proxy",
+      "y": 475,
+      "label": "return result",
+      "variant": "return"
+    },
+    {
+      "id": "cr",
+      "from": "proxy",
+      "to": "caller",
+      "y": 505,
+      "label": "result",
+      "variant": "return"
+    },
+    {
+      "id": "call2",
+      "from": "caller",
+      "to": "proxy",
+      "y": 545,
+      "label": "repo.find(-1)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "inv2",
+      "from": "proxy",
+      "to": "handler",
+      "y": 575,
+      "label": "invoke(proxy, find, [-1])",
+      "variant": "default"
+    },
+    {
+      "id": "mi2",
+      "from": "handler",
+      "to": "target",
+      "y": 605,
+      "label": "method.invoke(target, args)",
+      "variant": "default"
+    },
+    {
+      "id": "ite",
+      "from": "target",
+      "to": "handler",
+      "y": 635,
+      "label": "InvocationTargetException",
+      "variant": "return",
+      "note": "Wraps the real exception: rethrow getCause()"
+    },
+    {
+      "id": "rethrow",
+      "from": "handler",
+      "to": "proxy",
+      "y": 695,
+      "label": "throw ite (not unwrapped)",
+      "variant": "return"
+    },
+    {
+      "id": "ute",
+      "from": "proxy",
+      "to": "caller",
+      "y": 725,
+      "label": "UndeclaredThrowableException",
+      "variant": "return",
+      "note": "ITE is checked and find() doesn't declare it"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "factory",
+      "from": 160,
+      "to": 235,
+      "type": "cloud"
+    },
+    {
+      "participant": "proxy",
+      "from": 270,
+      "to": 510,
+      "type": "frontend"
+    },
+    {
+      "participant": "handler",
+      "from": 300,
+      "to": 480,
+      "type": "messagebus"
+    },
+    {
+      "participant": "target",
+      "from": 375,
+      "to": 445,
+      "type": "backend"
+    },
+    {
+      "participant": "proxy",
+      "from": 540,
+      "to": 730,
+      "type": "frontend"
+    },
+    {
+      "participant": "handler",
+      "from": 570,
+      "to": 700,
+      "type": "messagebus"
+    },
+    {
+      "participant": "target",
+      "from": 600,
+      "to": 640,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "JDK proxy",
+      "items": [
+        "Implements interfaces; cannot extend a class",
+        "One invoke() for every interface method",
+        "Cast to RepoImpl fails: the proxy is not one"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Subclass proxies",
+      "items": [
+        "Spring AOP: JDK proxy if the target has an interface, else a CGLIB subclass",
+        "Subclass proxies cannot touch final classes or final/private methods",
+        "Hibernate's bytecode provider is Byte Buddy"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Rethrowing InvocationTargetException leaks UndeclaredThrowableException",
+        "Self-invocation bypasses the proxy and its advice"
+      ]
+    }
+  ]
+}

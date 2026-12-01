@@ -1,0 +1,254 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ThreadPoolExecutor.execute(task): thread, queue or reject",
+    "output": "conc-tpe-submit.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "caller"
+        },
+        "backend": {
+          "label": "execute() decision"
+        },
+        "database": {
+          "label": "work queue"
+        },
+        "frontend": {
+          "label": "worker thread"
+        },
+        "security": {
+          "label": "rejection"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Caller thread"
+    },
+    {
+      "id": "exec",
+      "label": "execute()"
+    },
+    {
+      "id": "workers",
+      "label": "Workers and queue"
+    },
+    {
+      "id": "reject",
+      "label": "RejectedExecutionHandler",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "submit",
+      "lane": "caller",
+      "col": 0,
+      "type": "external",
+      "label": "execute(task)",
+      "sublabel": "any thread"
+    },
+    {
+      "id": "core",
+      "lane": "exec",
+      "col": 1,
+      "type": "backend",
+      "label": "workers < corePoolSize?",
+      "sublabel": "even if others are idle"
+    },
+    {
+      "id": "offer",
+      "lane": "exec",
+      "col": 2,
+      "type": "backend",
+      "label": "workQueue.offer(task)?",
+      "tag": "unbounded queue: always true",
+      "sublabel": "only while RUNNING"
+    },
+    {
+      "id": "max",
+      "lane": "exec",
+      "col": 3,
+      "type": "backend",
+      "label": "addWorker(task, false)",
+      "sublabel": "workers < maximumPoolSize?"
+    },
+    {
+      "id": "newcore",
+      "lane": "workers",
+      "col": 1,
+      "type": "frontend",
+      "label": "new core worker",
+      "sublabel": "task is its first task"
+    },
+    {
+      "id": "queued",
+      "lane": "workers",
+      "col": 2,
+      "type": "database",
+      "label": "task waits in queue",
+      "sublabel": "a worker take()s it later"
+    },
+    {
+      "id": "newmax",
+      "lane": "workers",
+      "col": 3,
+      "type": "frontend",
+      "label": "new non-core worker",
+      "sublabel": "dies after keepAliveTime idle"
+    },
+    {
+      "id": "handler",
+      "lane": "reject",
+      "col": 4,
+      "type": "security",
+      "label": "rejectedExecution(task, pool)",
+      "sublabel": "saturated or shut down"
+    },
+    {
+      "id": "callerruns",
+      "lane": "caller",
+      "col": 5,
+      "type": "external",
+      "label": "CallerRunsPolicy",
+      "sublabel": "caller runs task: back-pressure"
+    },
+    {
+      "id": "abort",
+      "lane": "exec",
+      "col": 5,
+      "type": "security",
+      "label": "AbortPolicy (default)",
+      "sublabel": "throws RejectedExecutionException"
+    },
+    {
+      "id": "oldest",
+      "lane": "workers",
+      "col": 5,
+      "type": "database",
+      "label": "DiscardOldestPolicy",
+      "sublabel": "drop queue head, retry execute"
+    },
+    {
+      "id": "discard",
+      "lane": "reject",
+      "col": 5,
+      "type": "security",
+      "label": "DiscardPolicy",
+      "sublabel": "task silently dropped"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-submit",
+      "from": "submit",
+      "to": "core",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-core-yes",
+      "from": "core",
+      "to": "newcore",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-core-no",
+      "from": "core",
+      "to": "offer",
+      "label": "no",
+      "variant": "default"
+    },
+    {
+      "id": "e-offer-yes",
+      "from": "offer",
+      "to": "queued",
+      "label": "queued",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-offer-no",
+      "from": "offer",
+      "to": "max",
+      "label": "full or shut down",
+      "variant": "default"
+    },
+    {
+      "id": "e-max-yes",
+      "from": "max",
+      "to": "newmax",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-max-no",
+      "from": "max",
+      "to": "handler",
+      "label": "no",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-h-caller",
+      "from": "handler",
+      "to": "callerruns",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-h-abort",
+      "from": "handler",
+      "to": "abort",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "e-h-oldest",
+      "from": "handler",
+      "to": "oldest",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-h-discard",
+      "from": "handler",
+      "to": "discard",
+      "variant": "dashed",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Unbounded queue pitfall",
+      "items": [
+        "new LinkedBlockingQueue() never refuses an offer",
+        "So the pool never grows past corePoolSize; maximumPoolSize is ignored",
+        "Executors.newFixedThreadPool uses an unbounded queue too"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Order is thread, queue, thread",
+      "items": [
+        "Below core: always a new thread, even with idle workers",
+        "At core: queue first; extra threads only when the queue is full",
+        "SynchronousQueue hands off, so it grows threads at once"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Rejection",
+      "items": [
+        "Happens when bounded queue and max threads are both full, or after shutdown",
+        "DiscardPolicy and DiscardOldestPolicy lose tasks silently"
+      ]
+    }
+  ]
+}

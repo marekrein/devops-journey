@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a stream pipeline runs: list.stream().filter(p).map(f).collect(toList())",
+    "output": "lang-stream-pipeline.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "caller",
+      "type": "external",
+      "label": "Caller",
+      "sublabel": "your code"
+    },
+    {
+      "id": "pipe",
+      "type": "backend",
+      "label": "Pipeline stages",
+      "sublabel": "ReferencePipeline"
+    },
+    {
+      "id": "src",
+      "type": "database",
+      "label": "Spliterator",
+      "sublabel": "source: list"
+    },
+    {
+      "id": "fs",
+      "type": "frontend",
+      "label": "filter sink",
+      "sublabel": "Sink.ChainedReference"
+    },
+    {
+      "id": "ms",
+      "type": "frontend",
+      "label": "map sink",
+      "sublabel": "Sink.ChainedReference"
+    },
+    {
+      "id": "ts",
+      "type": "messagebus",
+      "label": "Terminal sink",
+      "sublabel": "ReducingSink / FindSink"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 245,
+      "label": "Build (lazy)"
+    },
+    {
+      "from": 255,
+      "to": 420,
+      "label": "Terminal op wraps sinks"
+    },
+    {
+      "from": 430,
+      "to": 790,
+      "label": "Push, one element at a time"
+    },
+    {
+      "from": 800,
+      "to": 1010,
+      "label": "findFirst(): short-circuit"
+    }
+  ],
+  "messages": [
+    {
+      "id": "build",
+      "from": "caller",
+      "to": "pipe",
+      "y": 165,
+      "label": "stream().filter(p).map(f)",
+      "variant": "emphasis",
+      "note": "Links a StatelessOp per call; reads nothing"
+    },
+    {
+      "id": "built",
+      "from": "pipe",
+      "to": "caller",
+      "y": 225,
+      "label": "Stream (nothing has run)",
+      "variant": "return"
+    },
+    {
+      "id": "collect",
+      "from": "caller",
+      "to": "pipe",
+      "y": 265,
+      "label": "collect(toList())",
+      "variant": "emphasis"
+    },
+    {
+      "id": "mk",
+      "from": "pipe",
+      "to": "ts",
+      "y": 300,
+      "label": "makeSink(): ReducingSink",
+      "variant": "default"
+    },
+    {
+      "id": "wrapm",
+      "from": "pipe",
+      "to": "ms",
+      "y": 335,
+      "label": "opWrapSink(ReducingSink)",
+      "variant": "default"
+    },
+    {
+      "id": "wrapf",
+      "from": "pipe",
+      "to": "fs",
+      "y": 370,
+      "label": "opWrapSink(map sink)",
+      "variant": "default",
+      "note": "wrapSink: last stage first"
+    },
+    {
+      "id": "begin",
+      "from": "pipe",
+      "to": "fs",
+      "y": 440,
+      "label": "begin(size)",
+      "variant": "default",
+      "note": "Chained; ReducingSink calls supplier()"
+    },
+    {
+      "id": "fer",
+      "from": "pipe",
+      "to": "src",
+      "y": 500,
+      "label": "forEachRemaining(filter sink)",
+      "variant": "default"
+    },
+    {
+      "id": "acca",
+      "from": "src",
+      "to": "fs",
+      "y": 535,
+      "label": "accept(a)",
+      "variant": "default"
+    },
+    {
+      "id": "passa",
+      "from": "fs",
+      "to": "ms",
+      "y": 565,
+      "label": "accept(a): p(a) is true",
+      "variant": "default"
+    },
+    {
+      "id": "mapa",
+      "from": "ms",
+      "to": "ts",
+      "y": 595,
+      "label": "accept(f(a))",
+      "variant": "default",
+      "note": "accumulator.accept(state, f(a))"
+    },
+    {
+      "id": "accb",
+      "from": "src",
+      "to": "fs",
+      "y": 655,
+      "label": "accept(b)",
+      "variant": "default",
+      "note": "p(b) is false: b goes no further"
+    },
+    {
+      "id": "end",
+      "from": "pipe",
+      "to": "fs",
+      "y": 715,
+      "label": "end()",
+      "variant": "default",
+      "note": "Passed down; the result is complete only now"
+    },
+    {
+      "id": "res",
+      "from": "ts",
+      "to": "caller",
+      "y": 775,
+      "label": "List [f(a), …]",
+      "variant": "return"
+    },
+    {
+      "id": "ff",
+      "from": "caller",
+      "to": "pipe",
+      "y": 815,
+      "label": "stream().filter(p).findFirst()",
+      "variant": "emphasis",
+      "note": "SHORT_CIRCUIT flag set: copyIntoWithCancel"
+    },
+    {
+      "id": "adv",
+      "from": "pipe",
+      "to": "src",
+      "y": 875,
+      "label": "tryAdvance(filter sink)",
+      "variant": "default",
+      "note": "Repeated while !cancellationRequested() and elements remain"
+    },
+    {
+      "id": "cancel",
+      "from": "ts",
+      "to": "pipe",
+      "y": 935,
+      "label": "cancellationRequested(): true",
+      "variant": "return",
+      "note": "FindSink holds a value: stop pulling the source"
+    },
+    {
+      "id": "opt",
+      "from": "pipe",
+      "to": "caller",
+      "y": 995,
+      "label": "Optional.of(first match)",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "pipe",
+      "from": 160,
+      "to": 230,
+      "type": "backend"
+    },
+    {
+      "participant": "pipe",
+      "from": 260,
+      "to": 780,
+      "type": "backend"
+    },
+    {
+      "participant": "pipe",
+      "from": 810,
+      "to": 1000,
+      "type": "backend"
+    },
+    {
+      "participant": "src",
+      "from": 495,
+      "to": 665,
+      "type": "database"
+    },
+    {
+      "participant": "src",
+      "from": 870,
+      "to": 890,
+      "type": "database"
+    },
+    {
+      "participant": "fs",
+      "from": 530,
+      "to": 570,
+      "type": "frontend"
+    },
+    {
+      "participant": "fs",
+      "from": 650,
+      "to": 665,
+      "type": "frontend"
+    },
+    {
+      "participant": "ms",
+      "from": 560,
+      "to": 600,
+      "type": "frontend"
+    },
+    {
+      "participant": "ts",
+      "from": 590,
+      "to": 780,
+      "type": "messagebus"
+    },
+    {
+      "participant": "ts",
+      "from": 925,
+      "to": 940,
+      "type": "messagebus"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Lazy, then fused",
+      "items": [
+        "Intermediate ops only link stages; the terminal op starts traversal",
+        "Stateless stages run in one pass, element by element"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "sorted() is a barrier",
+      "items": [
+        "Its sink buffers every element in accept()",
+        "It sorts and pushes downstream only in end()",
+        "Its cancellationRequested() returns false, so upstream is drained"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Reusing a stream may throw IllegalStateException",
+        "Lambdas may be skipped: the stream can elide stages",
+        "With findFirst or limit, later elements never reach filter"
+      ]
+    }
+  ]
+}

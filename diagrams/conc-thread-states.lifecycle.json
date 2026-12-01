@@ -1,0 +1,148 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Thread.State: what moves a Java thread between states",
+    "output": "conc-thread-states.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "mainPath": [
+    "new",
+    "runnable",
+    "terminated"
+  ],
+  "states": [
+    {
+      "id": "new",
+      "type": "start",
+      "label": "NEW",
+      "sublabel": "constructed, not started"
+    },
+    {
+      "id": "runnable",
+      "type": "active",
+      "label": "RUNNABLE",
+      "sublabel": "running or ready for a CPU"
+    },
+    {
+      "id": "terminated",
+      "type": "neutral",
+      "label": "TERMINATED",
+      "sublabel": "run() finished"
+    },
+    {
+      "id": "waiting",
+      "type": "waiting",
+      "label": "WAITING",
+      "sublabel": "no timeout"
+    },
+    {
+      "id": "blocked",
+      "type": "waiting",
+      "label": "BLOCKED",
+      "sublabel": "waiting for a monitor lock"
+    },
+    {
+      "id": "timed",
+      "type": "waiting",
+      "label": "TIMED_WAITING",
+      "sublabel": "positive timeout"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-start",
+      "from": "new",
+      "to": "runnable",
+      "label": "start()",
+      "variant": "emphasis",
+      "note": "Second start() throws IllegalThreadStateException"
+    },
+    {
+      "id": "t-end",
+      "from": "runnable",
+      "to": "terminated",
+      "label": "run() returns or throws",
+      "note": "Uncaught exception handler runs first"
+    },
+    {
+      "id": "t-wait",
+      "from": "runnable",
+      "to": "waiting",
+      "label": "wait(), join(), park()"
+    },
+    {
+      "id": "t-enter",
+      "from": "runnable",
+      "to": "blocked",
+      "label": "enter synchronized, monitor held"
+    },
+    {
+      "id": "t-timed",
+      "from": "runnable",
+      "to": "timed",
+      "label": "sleep, timed wait/join/park"
+    },
+    {
+      "id": "t-got",
+      "from": "blocked",
+      "to": "runnable",
+      "label": "monitor acquired"
+    },
+    {
+      "id": "t-wake",
+      "from": "waiting",
+      "to": "runnable",
+      "label": "unpark / interrupt / join done"
+    },
+    {
+      "id": "t-timeout",
+      "from": "timed",
+      "to": "runnable",
+      "label": "timeout / unpark / interrupt"
+    },
+    {
+      "id": "t-notify",
+      "from": "waiting",
+      "to": "blocked",
+      "label": "wait() woken: re-enter monitor",
+      "variant": "dashed"
+    },
+    {
+      "id": "t-tnotify",
+      "from": "timed",
+      "to": "blocked",
+      "label": "wait() woken: re-enter monitor",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "BLOCKED is only for monitors",
+      "items": [
+        "BLOCKED means waiting to enter or re-enter a synchronized block",
+        "ReentrantLock.lock() parks via LockSupport, so it shows WAITING",
+        "A woken wait() goes through BLOCKED to get the monitor back"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "RUNNABLE is broad",
+      "items": [
+        "Running, or ready and waiting for a processor",
+        "The JVM state, not the OS scheduler state"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Wake-ups lie",
+      "items": [
+        "wait() and park() can return spuriously",
+        "Always recheck the condition in a loop",
+        "unpark permits do not accumulate: at most one"
+      ]
+    }
+  ]
+}

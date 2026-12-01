@@ -1,0 +1,167 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "JPA entity states: new, managed, detached, removed",
+    "output": "data-entity-states.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "waiting": {
+          "label": "pending flush or merge"
+        },
+        "neutral": {
+          "label": "done in the database"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "new",
+    "managed",
+    "removed",
+    "deleted"
+  ],
+  "states": [
+    {
+      "id": "new",
+      "type": "start",
+      "label": "New",
+      "sublabel": "transient: no id, no context",
+      "tag": "new Order()"
+    },
+    {
+      "id": "managed",
+      "type": "active",
+      "label": "Managed",
+      "sublabel": "in the persistence context",
+      "tag": "dirty-checked"
+    },
+    {
+      "id": "removed",
+      "type": "waiting",
+      "label": "Removed",
+      "sublabel": "still in the context",
+      "tag": "DELETE queued"
+    },
+    {
+      "id": "deleted",
+      "type": "neutral",
+      "label": "Row deleted",
+      "sublabel": "DELETE executed",
+      "tag": "flush / commit"
+    },
+    {
+      "id": "detached",
+      "type": "waiting",
+      "label": "Detached",
+      "sublabel": "has id, no context",
+      "tag": "not tracked"
+    },
+    {
+      "id": "iae",
+      "type": "failure",
+      "label": "IllegalArgumentException",
+      "sublabel": "wrong state for the call"
+    },
+    {
+      "id": "eee",
+      "type": "failure",
+      "label": "EntityExistsException",
+      "sublabel": "or PersistenceException at flush"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-persist",
+      "from": "new",
+      "to": "managed",
+      "label": "persist()",
+      "note": "INSERT at flush",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-remove",
+      "from": "managed",
+      "to": "removed",
+      "label": "remove()"
+    },
+    {
+      "id": "t-flush",
+      "from": "removed",
+      "to": "deleted",
+      "label": "flush"
+    },
+    {
+      "id": "t-repersist",
+      "from": "removed",
+      "to": "managed",
+      "label": "persist() again",
+      "variant": "dashed"
+    },
+    {
+      "id": "t-detach",
+      "from": "managed",
+      "to": "detached",
+      "label": "detach / clear / close",
+      "note": "also: tx-scoped commit, rollback, serialization"
+    },
+    {
+      "id": "t-merge",
+      "from": "detached",
+      "to": "managed",
+      "label": "merge() returns copy",
+      "note": "the returned X' is managed; your X stays detached",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-detach-remove",
+      "from": "detached",
+      "to": "iae",
+      "label": "remove() / refresh()",
+      "variant": "security"
+    },
+    {
+      "id": "t-merge-removed",
+      "from": "removed",
+      "to": "iae",
+      "label": "merge()",
+      "variant": "security"
+    },
+    {
+      "id": "t-persist-detached",
+      "from": "detached",
+      "to": "eee",
+      "label": "persist()",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Managed means tracked",
+      "items": [
+        "Field changes on a managed entity are flushed with no save() call",
+        "persist() of an IDENTITY entity runs its INSERT at once",
+        "DELETE runs last in the flush, after inserts and updates"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "merge() is a copy",
+      "items": [
+        "Use the return value: order = em.merge(order)",
+        "Unfetched LAZY fields are ignored; @Version is checked"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Detached pitfalls",
+      "items": [
+        "Changes to a detached entity are silently not saved",
+        "Unloaded LAZY state is unsafe to read after the context ends"
+      ]
+    }
+  ]
+}

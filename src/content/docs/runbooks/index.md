@@ -21,6 +21,10 @@ You should be comfortable in a terminal and with Git. No prior AWS or Kubernetes
 
 Both tracks run the same small Java (Spring Boot) service, so you can compare what each platform does for it.
 
+## Java track
+
+The [Java track](/runbooks/java/) is about the runtime under that service: how the JVM, concurrency, collections, Spring and Hibernate actually work, with interactive diagrams and small programs you run on your own JDK. It needs no cloud account.
+
 ## What it costs
 
 - **AWS:** most runbooks fit the Free Tier or cost a few dollars if you delete everything the same day. Each runbook states its cost and how to clean up. The first runbook sets budget alerts in every account — do it first.

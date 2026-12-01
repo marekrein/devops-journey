@@ -1,0 +1,69 @@
+---
+title: "Diagrams — Persistence"
+description: "Entity states, flush and dirty checking, lazy loading, optimistic locking, PostgreSQL MVCC and the HikariCP pool."
+draft: false
+sidebar: { order: 14, label: "Diagrams — Persistence" }
+---
+import Diagram from '../../../../components/Diagram.astro';
+
+Entity states, flush and dirty checking, lazy loading, optimistic locking, PostgreSQL MVCC and the HikariCP pool. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+
+## JPA entity states: new, managed, detached, removed
+
+<Diagram id="data-entity-states" title={'JPA entity states: new, managed, detached, removed'} height={412} />
+
+Jakarta Persistence 3.2 gives every entity instance one of four states: new, managed, detached or removed. Only managed instances are tracked: their changes are written at flush with no save() call, and nothing you do to a detached instance reaches the database. The usual mistake is `em.merge(order)` without using the return value: merge copies the state onto a managed instance and returns that one, and the object you passed in stays detached.
+
+**Read it like this:** Start at New and follow the green main path to the DELETE. The branch below Managed is detachment and merge. Red boxes are the exceptions you get for calling an operation in the wrong state.
+
+**Sources:** [Jakarta Persistence 3.2, 3.3 Entity Instance's Life Cycle](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1929) · [Jakarta Persistence 3.2, 3.3.7 Detached Entities](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1982) · [Jakarta Persistence 3.2, 3.3.7.1 Merging Detached Entity State](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1983) · [Hibernate 7.4 Introduction, Persistence contexts](https://docs.hibernate.org/orm/7.4/introduction/html_single/#persistence-contexts) · [Hibernate 7.4 User Guide, Working with detached data](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-detach) · [Hibernate 7.4 User Guide, AUTO flush](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-auto) · [Hibernate 7.4 User Guide, Flush operation order](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-order)
+
+## How Hibernate flushes: dirty checking and the ActionQueue
+
+<Diagram id="data-flush-dirty-checking" title={'How Hibernate flushes: dirty checking and the ActionQueue'} height={733} />
+
+Hibernate does not write when you call a setter or `persist()`. It keeps a snapshot of each loaded entity, and at flush it compares current state with that snapshot and queues INSERT, UPDATE and DELETE actions. In the default AUTO mode a flush runs before commit and before any query whose results the pending changes could affect. The SQL then runs in the ActionQueue's fixed order, not in the order you made the calls, and JDBC batching is off until you set `hibernate.jdbc.batch_size`.
+
+**Read it like this:** Read top to bottom: load, change in memory, the flush triggered by a query, then commit. Green arrows are the steps that trigger or perform the flush. Note that no SQL appears until the query.
+
+**Sources:** [Hibernate 7.4 Introduction, Flushing the session](https://docs.hibernate.org/orm/7.4/introduction/html_single/#flush) · [Hibernate 7.4 Introduction, Persistence contexts](https://docs.hibernate.org/orm/7.4/introduction/html_single/#persistence-contexts) · [Hibernate 7.4 Introduction, Using the bytecode enhancer](https://docs.hibernate.org/orm/7.4/introduction/html_single/#bytecode-enhancer) · [Hibernate 7.4 User Guide, AUTO flush](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-auto) · [Hibernate 7.4 User Guide, Flush operation order](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-order) · [Hibernate 7.4 User Guide, Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state) · [Hibernate 7.4 User Guide, JDBC batching](https://docs.hibernate.org/orm/7.4/userguide/html_single/#batch-jdbcbatch) · [Jakarta Persistence 3.2, 3.11.2 Queries and Flush Mode](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a4374)
+
+## Lazy associations: proxies, N+1 and LazyInitializationException
+
+<Diagram id="data-lazy-loading" title={'Lazy associations: proxies, N+1 and LazyInitializationException'} height={710} />
+
+A lazy association is a proxy or an unfetched collection wrapper. Its first use runs a SELECT, but only while the persistence context is open. Iterating over N parents and touching each lazy collection costs 1 + N queries, and touching one after the session has closed throws `LazyInitializationException`. The fix is not to make the mapping EAGER (`@ManyToOne` already is by default). Keep associations lazy and fetch what each use case needs in the query, with `join fetch` or an EntityGraph.
+
+**Read it like this:** The top two bands show the default behaviour, the red band is the failure after the session closes, and the bottom band shows the fixes. The dashed purple arrow is batch fetching, a fallback that reduces the number of selects but stays lazy.
+
+**Sources:** [Hibernate 7.4 Introduction, Proxies and lazy fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#proxies-and-lazy-fetching) · [Hibernate 7.4 Introduction, Entity graphs and eager fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#entity-graph) · [Hibernate 7.4 Introduction, Association fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#association-fetching) · [Hibernate 7.4 Introduction, Batch fetching and subselect fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#batch-subselect-fetch) · [Hibernate 7.4 Introduction, Join fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#join-fetch) · [Jakarta Persistence 3.2, 3.3.7.2 Detached Entities and Lazy Loading](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#detached-entities-and-lazy-loading) · [Jakarta Persistence 3.2, ManyToOne Annotation](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#manytoone-annotation)
+
+## @Version optimistic locking with two concurrent transactions
+
+<Diagram id="data-optimistic-locking" title={'@Version optimistic locking with two concurrent transactions'} height={645} />
+
+With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and bumps the version, then checks the row count. An update count of 0 means someone else committed first: you get `OptimisticLockException` and the transaction is marked for rollback. On PostgreSQL the second UPDATE does not fail straight away. It waits for the first transaction's row lock, then re-checks its WHERE clause against the new row version. Because the UPDATE runs at flush, the exception usually appears at commit, outside your method, unless you call `flush()`.
+
+**Read it like this:** Transactions A and B sit on either side of PostgreSQL. Follow the green UPDATE from A, then B's UPDATE, which waits. Red marks the conflict and the exception, and the dashed purple arrow is the retry in a new transaction.
+
+**Sources:** [Jakarta Persistence 3.2, 3.5.2 Entity Versions and Optimistic Locking](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a2059) · [Jakarta Persistence 3.2, 3.5.5 OptimisticLockException](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#optimisticlockexception) · [Hibernate 7.4 Introduction, Version attributes](https://docs.hibernate.org/orm/7.4/introduction/html_single/#version-attributes) · [Hibernate 7.4 Introduction, Optimistic and pessimistic locking](https://docs.hibernate.org/orm/7.4/introduction/html_single/#optimistic-and-pessimistic-locking) · [Hibernate 7.4 User Guide, Optimistic locking](https://docs.hibernate.org/orm/7.4/userguide/html_single/#locking-optimistic) · [PostgreSQL 18, Read Committed Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
+
+## PostgreSQL 18 MVCC: row versions and snapshots
+
+<Diagram id="data-pg-mvcc" title={'PostgreSQL 18 MVCC: row versions and snapshots'} height={678} />
+
+PostgreSQL never updates a row in place. Every UPDATE writes a new row version tagged with the inserting transaction id (`xmin`), and each statement reads through a snapshot of which versions are visible to it. Under READ COMMITTED, the default, every statement takes a new snapshot, so two identical SELECTs in one transaction can return different data. Under REPEATABLE READ the snapshot is fixed at the first statement, and updating a row that someone else changed since then fails with SQLSTATE 40001, so the whole transaction must be retried. Old versions stay on disk until VACUUM removes them.
+
+**Read it like this:** Session 1 runs the same SELECT twice in each band. Compare what it sees after Session 2 commits. Red is the serialization error; the dashed purple arrow is background cleanup by VACUUM.
+
+**Sources:** [PostgreSQL 18, 13.1 Introduction (MVCC)](https://www.postgresql.org/docs/18/mvcc-intro.html) · [PostgreSQL 18, Read Committed Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED) · [PostgreSQL 18, Repeatable Read Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ) · [PostgreSQL 18, System Columns: xmin, xmax](https://www.postgresql.org/docs/18/ddl-system-columns.html#DDL-SYSTEM-COLUMNS-XMIN) · [PostgreSQL 18, Recovering Disk Space](https://www.postgresql.org/docs/18/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY) · [PostgreSQL 18, Heap-Only Tuples](https://www.postgresql.org/docs/18/storage-hot.html)
+
+## HikariCP getConnection(): borrow, wait, return, retire
+
+<Diagram id="data-hikari-borrow" title={'HikariCP getConnection(): borrow, wait, return, retire'} height={850} />
+
+`getConnection()` borrows an idle entry from HikariCP's ConcurrentBag. It checks the thread's own recently returned connections first, then the shared list, and validates the connection only if it has been unused for more than 500 ms. If nothing is idle, the pool opens new connections up to `maximumPoolSize` and the caller waits up to `connectionTimeout` (30 s by default), after which it gets `SQLTransientConnectionException`. `close()` does not close anything: it rolls back uncommitted work and returns the connection to the bag. `maxLifetime` retires connections only while they are idle.
+
+**Read it like this:** The top band is the fast path, the second band is the exhausted pool with its red timeout, and the third is `close()`. The dashed purple arrows at the bottom are the housekeeper retiring and replacing a connection.
+
+**Sources:** [HikariCP 7.1.0 README, Configuration](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/README.md) · [HikariCP 7.1.0, HikariPool.getConnection](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L152) · [HikariCP 7.1.0, HikariPool.createPoolEntry and MaxLifetimeTask](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L485) · [HikariCP 7.1.0, ConcurrentBag.borrow and requite](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/util/ConcurrentBag.java#L161) · [HikariCP 7.1.0, ProxyConnection.close](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/ProxyConnection.java#L240) · [HikariCP wiki, About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)

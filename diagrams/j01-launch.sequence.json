@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "What java -cp 'app.jar:lib/*' com.acme.Main does",
+    "output": "j01-launch.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    { "id": "shell", "type": "external", "label": "Shell", "sublabel": "zsh / bash" },
+    { "id": "launcher", "type": "frontend", "label": "java launcher", "sublabel": "parses options" },
+    { "id": "jvm", "type": "backend", "label": "JVM", "sublabel": "HotSpot, JDK 25" },
+    { "id": "boot", "type": "security", "label": "Bootstrap loader", "sublabel": "java.base + CDS" },
+    { "id": "syscl", "type": "backend", "label": "System class loader", "sublabel": "application class path" },
+    { "id": "jars", "type": "database", "label": "JAR files", "sublabel": "app.jar, lib/*.jar" }
+  ],
+  "segments": [
+    { "from": 150, "to": 280, "label": "Launch" },
+    { "from": 290, "to": 380, "label": "Boot" },
+    { "from": 390, "to": 590, "label": "Initial class" },
+    { "from": 600, "to": 740, "label": "First use" },
+    { "from": 750, "to": 790, "label": "Exit" }
+  ],
+  "messages": [
+    { "id": "cmd", "from": "shell", "to": "launcher", "y": 165, "label": "java -cp 'app.jar:lib/*' com.acme.Main", "variant": "emphasis", "note": "Quote it: unquoted, zsh fails with 'no matches found'" },
+    { "id": "start", "from": "launcher", "to": "jvm", "y": 231, "label": "start VM with expanded class path", "variant": "default", "note": "lib/* becomes every .jar in lib/, order unspecified" },
+    { "id": "bootreq", "from": "jvm", "to": "boot", "y": 300, "label": "load java.base", "variant": "default", "note": "Most core classes mapped from the CDS archive" },
+    { "id": "bootok", "from": "boot", "to": "jvm", "y": 362, "label": "java.lang.* ready", "variant": "return" },
+    { "id": "loadmain", "from": "jvm", "to": "syscl", "y": 400, "label": "load com.acme.Main", "variant": "emphasis", "note": "Asks its parents first (platform, then bootstrap)" },
+    { "id": "readmain", "from": "syscl", "to": "jars", "y": 466, "label": "read com/acme/Main.class", "variant": "default" },
+    { "id": "mainbytes", "from": "jars", "to": "syscl", "y": 494, "label": "bytes from app.jar", "variant": "return" },
+    { "id": "defmain", "from": "syscl", "to": "jvm", "y": 522, "label": "Main defined", "variant": "return", "note": "Verify, prepare statics, run <clinit>, pick main (JEP 512)" },
+    { "id": "firstuse", "from": "jvm", "to": "syscl", "y": 610, "label": "first invokestatic Greeter.greet", "variant": "emphasis", "note": "Resolved lazily: Greeter loads only now" },
+    { "id": "readgreeter", "from": "syscl", "to": "jars", "y": 676, "label": "read com/lib/Greeter.class", "variant": "default" },
+    { "id": "greeterbytes", "from": "jars", "to": "syscl", "y": 704, "label": "bytes from lib/greeter.jar", "variant": "return" },
+    { "id": "greeterok", "from": "syscl", "to": "jvm", "y": 730, "label": "Greeter linked and initialised", "variant": "return" },
+    { "id": "exit", "from": "jvm", "to": "shell", "y": 770, "label": "exit 0 after last non-daemon thread", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "launcher", "from": 160, "to": 240, "type": "frontend" },
+    { "participant": "jvm", "from": 226, "to": 776, "type": "backend" },
+    { "participant": "boot", "from": 295, "to": 368, "type": "security" },
+    { "participant": "syscl", "from": 395, "to": 528, "type": "backend" },
+    { "participant": "syscl", "from": 605, "to": 736, "type": "backend" },
+    { "participant": "jars", "from": 461, "to": 500, "type": "database" },
+    { "participant": "jars", "from": 671, "to": 710, "type": "database" }
+  ],
+  "cards": [
+    { "dot": "orange", "title": "Before the VM", "items": [
+      "The shell expands globs, so quote the class path",
+      "The launcher, not the JVM, expands lib/*",
+      "The program can't tell a wildcard from a listed JAR"
+    ] },
+    { "dot": "emerald", "title": "Loading Main", "items": [
+      "Bootstrap, platform and system loaders; parent first",
+      "Linking: verify, then prepare statics with default values",
+      "Initialisation runs static initialisers in textual order"
+    ] },
+    { "dot": "rose", "title": "Lazy by design", "items": [
+      "Greeter is loaded on the first invokestatic, not at startup",
+      "A missing JAR fails here with NoClassDefFoundError",
+      "-Xlog:class+load shows each class and its source JAR"
+    ] }
+  ]
+}

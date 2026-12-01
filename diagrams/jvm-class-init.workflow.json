@@ -1,0 +1,295 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How the JVM initializes a class C (JLS 12.4)",
+    "output": "jvm-class-init.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Trigger"
+        },
+        "database": {
+          "label": "Holds init lock LC"
+        },
+        "backend": {
+          "label": "Initializing thread, LC released"
+        },
+        "messagebus": {
+          "label": "Early return or wait"
+        },
+        "security": {
+          "label": "Failure"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "trig",
+      "label": "Trigger (JLS 12.4.1)"
+    },
+    {
+      "id": "other",
+      "label": "Other states"
+    },
+    {
+      "id": "lock",
+      "label": "Init lock LC"
+    },
+    {
+      "id": "init",
+      "label": "Thread T initializes"
+    },
+    {
+      "id": "fail",
+      "label": "Failure",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "trigger",
+    "acquire",
+    "check",
+    "mark",
+    "consts",
+    "supers",
+    "clinit",
+    "done"
+  ],
+  "nodes": [
+    {
+      "id": "trigger",
+      "lane": "trig",
+      "col": 1,
+      "type": "external",
+      "label": "First use of C",
+      "sublabel": "new, getstatic, putstatic, invokestatic",
+      "tag": "also Class.forName, subclass init"
+    },
+    {
+      "id": "acquire",
+      "lane": "lock",
+      "col": 1,
+      "type": "database",
+      "label": "Acquire LC",
+      "sublabel": "one lock per class"
+    },
+    {
+      "id": "check",
+      "lane": "lock",
+      "col": 2,
+      "type": "database",
+      "label": "Check state of C",
+      "sublabel": "one of 4 states"
+    },
+    {
+      "id": "mark",
+      "lane": "lock",
+      "col": 3,
+      "type": "database",
+      "label": "Mark in progress by T",
+      "sublabel": "then release LC"
+    },
+    {
+      "id": "done",
+      "lane": "lock",
+      "col": 5,
+      "type": "database",
+      "label": "Fully initialized",
+      "sublabel": "acquire LC, notify all"
+    },
+    {
+      "id": "wait",
+      "lane": "other",
+      "col": 0,
+      "type": "messagebus",
+      "label": "Release LC and wait",
+      "sublabel": "until the other thread finishes"
+    },
+    {
+      "id": "recursive",
+      "lane": "other",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Return at once",
+      "sublabel": "recursive request by T",
+      "tag": "statics may still be 0/null",
+      "yOffset": 46
+    },
+    {
+      "id": "already",
+      "lane": "other",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Return",
+      "sublabel": "already initialized",
+      "yOffset": -46
+    },
+    {
+      "id": "consts",
+      "lane": "init",
+      "col": 3,
+      "type": "backend",
+      "label": "Constant fields",
+      "sublabel": "static final constant variables"
+    },
+    {
+      "id": "supers",
+      "lane": "init",
+      "col": 4,
+      "type": "backend",
+      "label": "Superclass first",
+      "sublabel": "+ superinterfaces with default methods"
+    },
+    {
+      "id": "clinit",
+      "lane": "init",
+      "col": 5,
+      "type": "backend",
+      "label": "Run <clinit>",
+      "sublabel": "static initializers, textual order"
+    },
+    {
+      "id": "ncdfe",
+      "lane": "fail",
+      "col": 3,
+      "type": "security",
+      "label": "NoClassDefFoundError",
+      "sublabel": "C is erroneous: every later use"
+    },
+    {
+      "id": "err",
+      "lane": "fail",
+      "col": 5,
+      "type": "security",
+      "label": "Mark C erroneous",
+      "sublabel": "notify all, rethrow",
+      "tag": "non-Error wrapped in ExceptionInInitializerError"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-trigger",
+      "from": "trigger",
+      "to": "acquire",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-acquire",
+      "from": "acquire",
+      "to": "check"
+    },
+    {
+      "id": "e-mark",
+      "from": "check",
+      "to": "mark",
+      "label": "not initialized",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-consts",
+      "from": "mark",
+      "to": "consts"
+    },
+    {
+      "id": "e-supers",
+      "from": "consts",
+      "to": "supers"
+    },
+    {
+      "id": "e-clinit",
+      "from": "supers",
+      "to": "clinit"
+    },
+    {
+      "id": "e-done",
+      "from": "clinit",
+      "to": "done",
+      "label": "completes normally",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-wait",
+      "from": "check",
+      "to": "wait",
+      "label": "in progress, other thread",
+      "role": "branch"
+    },
+    {
+      "id": "e-retry",
+      "from": "wait",
+      "to": "acquire",
+      "label": "notified: retry",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "e-recursive",
+      "from": "check",
+      "to": "recursive",
+      "label": "in progress, this thread",
+      "role": "branch"
+    },
+    {
+      "id": "e-already",
+      "from": "check",
+      "to": "already",
+      "label": "initialized",
+      "role": "branch"
+    },
+    {
+      "id": "e-ncdfe",
+      "from": "check",
+      "to": "ncdfe",
+      "label": "erroneous",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e-superfail",
+      "from": "supers",
+      "to": "err",
+      "label": "super init threw",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e-clinitfail",
+      "from": "clinit",
+      "to": "err",
+      "label": "threw E",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "What triggers it",
+      "items": [
+        "Reading a constant variable (static final compile-time constant) does not",
+        "A static field reached through a subclass initializes only the declaring class",
+        "Class.forName(name) initializes; forName(name, false, loader) does not"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Recursion and waiting",
+      "items": [
+        "A cycle back into C on the same thread returns at once and can see static fields still at their default values",
+        "Another thread waits on LC until <clinit> finishes"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Failure is permanent",
+      "items": [
+        "The first failure throws E itself (or ExceptionInInitializerError if E is not an Error)",
+        "C stays erroneous: every later use throws NoClassDefFoundError"
+      ]
+    }
+  ]
+}

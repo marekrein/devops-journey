@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Happens-before: safe publication versus a data race (JLS 17.4)",
+    "output": "conc-happens-before.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "plain write (program order)"
+        },
+        "emphasis": {
+          "label": "release write: source of synchronizes-with"
+        },
+        "return": {
+          "label": "read result"
+        },
+        "security": {
+          "label": "data race: no happens-before"
+        },
+        "dashed": {
+          "label": "acquire read"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "ta",
+      "type": "backend",
+      "label": "Thread A",
+      "sublabel": "writer"
+    },
+    {
+      "id": "heap",
+      "type": "database",
+      "label": "Config object",
+      "sublabel": "plain fields x, y"
+    },
+    {
+      "id": "vol",
+      "type": "messagebus",
+      "label": "volatile ready",
+      "sublabel": "or volatile Config ref"
+    },
+    {
+      "id": "mon",
+      "type": "security",
+      "label": "Monitor lock",
+      "sublabel": "synchronized (lock)"
+    },
+    {
+      "id": "plain",
+      "type": "external",
+      "label": "plain flag",
+      "sublabel": "non-volatile done"
+    },
+    {
+      "id": "tb",
+      "type": "backend",
+      "label": "Thread B",
+      "sublabel": "reader"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 395,
+      "label": "Safe: volatile write then read"
+    },
+    {
+      "from": 405,
+      "to": 575,
+      "label": "Safe: unlock then lock"
+    },
+    {
+      "from": 585,
+      "to": 790,
+      "label": "Broken: no synchronization"
+    }
+  ],
+  "messages": [
+    {
+      "id": "w1",
+      "from": "ta",
+      "to": "heap",
+      "y": 180,
+      "label": "cfg.x = 1; cfg.y = 2",
+      "variant": "default",
+      "note": "Program order: hb(field writes, volatile write)"
+    },
+    {
+      "id": "rel",
+      "from": "ta",
+      "to": "vol",
+      "y": 239,
+      "label": "ready = true (volatile write)",
+      "variant": "emphasis",
+      "note": "Synchronizes-with every later read of ready"
+    },
+    {
+      "id": "acq",
+      "from": "tb",
+      "to": "vol",
+      "y": 289,
+      "label": "read ready (volatile read)",
+      "variant": "dashed"
+    },
+    {
+      "id": "acqv",
+      "from": "vol",
+      "to": "tb",
+      "y": 319,
+      "label": "true",
+      "variant": "return"
+    },
+    {
+      "id": "r1",
+      "from": "heap",
+      "to": "tb",
+      "y": 349,
+      "label": "cfg.x == 1, cfg.y == 2 guaranteed",
+      "variant": "return",
+      "note": "Transitivity: hb(writes, ready) + hb(ready, reads)"
+    },
+    {
+      "id": "unlock",
+      "from": "ta",
+      "to": "mon",
+      "y": 435,
+      "label": "write fields, then exit synchronized (unlock)",
+      "variant": "emphasis",
+      "note": "Unlock synchronizes-with every later lock of the same monitor"
+    },
+    {
+      "id": "lock",
+      "from": "tb",
+      "to": "mon",
+      "y": 490,
+      "label": "enter synchronized (lock), later",
+      "variant": "dashed"
+    },
+    {
+      "id": "lockv",
+      "from": "mon",
+      "to": "tb",
+      "y": 520,
+      "label": "sees every write made before unlock",
+      "variant": "return",
+      "note": "Different lock objects give no edge"
+    },
+    {
+      "id": "bw1",
+      "from": "ta",
+      "to": "heap",
+      "y": 615,
+      "label": "cfg.x = 1; cfg.y = 2",
+      "variant": "default"
+    },
+    {
+      "id": "bw2",
+      "from": "ta",
+      "to": "plain",
+      "y": 645,
+      "label": "done = true (plain write)",
+      "variant": "default",
+      "note": "No release: writes may become visible in any order"
+    },
+    {
+      "id": "bspin",
+      "from": "tb",
+      "to": "plain",
+      "y": 700,
+      "label": "while (!done) \u2026",
+      "variant": "security",
+      "note": "JIT may read done once: loop never ends"
+    },
+    {
+      "id": "bread",
+      "from": "heap",
+      "to": "tb",
+      "y": 755,
+      "label": "may read cfg.y == 0",
+      "variant": "security",
+      "note": "Data race; only final fields are guaranteed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "ta",
+      "from": 175,
+      "to": 245,
+      "type": "backend"
+    },
+    {
+      "participant": "tb",
+      "from": 284,
+      "to": 355,
+      "type": "backend"
+    },
+    {
+      "participant": "ta",
+      "from": 430,
+      "to": 440,
+      "type": "backend"
+    },
+    {
+      "participant": "tb",
+      "from": 485,
+      "to": 526,
+      "type": "backend"
+    },
+    {
+      "participant": "ta",
+      "from": 610,
+      "to": 650,
+      "type": "backend"
+    },
+    {
+      "participant": "tb",
+      "from": 695,
+      "to": 770,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "The three rules that matter",
+      "items": [
+        "Program order inside one thread is happens-before",
+        "Volatile write to read, unlock to lock: synchronizes-with",
+        "Happens-before is transitive"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Other synchronizes-with edges",
+      "items": [
+        "Thread.start() to the first action of the new thread",
+        "Last action of T1 to join() or isAlive() seeing it ended"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "What breaks",
+      "items": [
+        "The reader must read the same volatile the writer wrote",
+        "Without an edge, reads can be stale or out of order",
+        "Final fields are safe only if this does not escape the constructor"
+      ]
+    }
+  ]
+}

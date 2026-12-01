@@ -1,0 +1,249 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ReentrantLock.lock() on AbstractQueuedSynchronizer",
+    "output": "conc-aqs-acquire.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "caller"
+        },
+        "backend": {
+          "label": "ReentrantLock.Sync"
+        },
+        "messagebus": {
+          "label": "AQS acquire loop"
+        },
+        "security": {
+          "label": "parked thread"
+        },
+        "frontend": {
+          "label": "lock held"
+        },
+        "database": {
+          "label": "releasing owner"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Calling thread"
+    },
+    {
+      "id": "sync",
+      "label": "ReentrantLock.Sync"
+    },
+    {
+      "id": "aqs",
+      "label": "AQS.acquire"
+    },
+    {
+      "id": "rel",
+      "label": "Owner thread releases"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "lock",
+      "lane": "caller",
+      "col": 0,
+      "type": "external",
+      "label": "lock()",
+      "sublabel": "state = hold count"
+    },
+    {
+      "id": "owned",
+      "lane": "caller",
+      "col": 5,
+      "type": "frontend",
+      "label": "lock held",
+      "sublabel": "owner = current thread"
+    },
+    {
+      "id": "init",
+      "lane": "sync",
+      "col": 1,
+      "type": "backend",
+      "label": "initialTryLock()",
+      "sublabel": "nonfair: CAS state 0 to 1",
+      "tag": "fair: only if no queued threads"
+    },
+    {
+      "id": "reent",
+      "lane": "sync",
+      "col": 2,
+      "type": "backend",
+      "label": "owner == current?",
+      "sublabel": "setState(c + 1), no CAS"
+    },
+    {
+      "id": "tryacq",
+      "lane": "aqs",
+      "col": 2,
+      "type": "messagebus",
+      "label": "tryAcquire(1)",
+      "sublabel": "state == 0 and CAS",
+      "tag": "fair: !hasQueuedPredecessors()"
+    },
+    {
+      "id": "enq",
+      "lane": "aqs",
+      "col": 3,
+      "type": "messagebus",
+      "label": "enqueue node",
+      "sublabel": "casTail into CLH-variant queue"
+    },
+    {
+      "id": "park",
+      "lane": "aqs",
+      "col": 4,
+      "type": "security",
+      "label": "LockSupport.park(this)",
+      "sublabel": "Thread.State WAITING"
+    },
+    {
+      "id": "first",
+      "lane": "aqs",
+      "col": 5,
+      "type": "messagebus",
+      "label": "first in queue: tryAcquire",
+      "sublabel": "success: node becomes head"
+    },
+    {
+      "id": "unlock",
+      "lane": "rel",
+      "col": 3,
+      "type": "database",
+      "label": "unlock(): tryRelease(1)",
+      "sublabel": "state - 1",
+      "tag": "not owner: IllegalMonitorStateException"
+    },
+    {
+      "id": "signal",
+      "lane": "rel",
+      "col": 4,
+      "type": "database",
+      "label": "signalNext(head)",
+      "sublabel": "unpark first waiter"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-lock",
+      "from": "lock",
+      "to": "init",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-fast",
+      "from": "init",
+      "to": "owned",
+      "label": "CAS won",
+      "variant": "emphasis",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "e-held",
+      "from": "init",
+      "to": "reent",
+      "label": "state != 0"
+    },
+    {
+      "id": "e-reent",
+      "from": "reent",
+      "to": "owned",
+      "label": "yes: count + 1",
+      "variant": "emphasis",
+      "toSide": "bottom"
+    },
+    {
+      "id": "e-other",
+      "from": "reent",
+      "to": "tryacq",
+      "label": "no: acquire(1)"
+    },
+    {
+      "id": "e-enq",
+      "from": "tryacq",
+      "to": "enq",
+      "label": "fails"
+    },
+    {
+      "id": "e-park",
+      "from": "enq",
+      "to": "park",
+      "label": "set WAITING, retry fails"
+    },
+    {
+      "id": "e-wake",
+      "from": "park",
+      "to": "first",
+      "label": "unparked"
+    },
+    {
+      "id": "e-got",
+      "from": "first",
+      "to": "owned",
+      "label": "acquired",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "right"
+    },
+    {
+      "id": "e-lost",
+      "from": "first",
+      "to": "park",
+      "label": "barger won",
+      "variant": "security",
+      "role": "return"
+    },
+    {
+      "id": "e-free",
+      "from": "unlock",
+      "to": "signal",
+      "label": "state reaches 0"
+    },
+    {
+      "id": "e-unpark",
+      "from": "signal",
+      "to": "park",
+      "label": "unpark(waiter)",
+      "variant": "dashed",
+      "role": "async"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Nonfair (default) barges",
+      "items": [
+        "lock() CASes once, then acquire(1) tries again, before queueing",
+        "A newcomer can beat the woken first waiter, which parks again",
+        "Higher throughput; no starvation guarantee"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Fair = new ReentrantLock(true)",
+      "items": [
+        "Acquires only when no thread is queued ahead",
+        "Often much slower; untimed tryLock() still barges"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Reentrancy and release",
+      "items": [
+        "Each lock() by the owner adds 1; unlock() must match it",
+        "Only the call that drops state to 0 wakes a waiter",
+        "Always unlock() in finally"
+      ]
+    }
+  ]
+}

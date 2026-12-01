@@ -1,0 +1,203 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "The G1 garbage collection cycle (JDK 25)",
+    "output": "jvm-g1-cycle.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Young-only phase"
+        },
+        "active": {
+          "label": "Cycle step"
+        },
+        "decision": {
+          "label": "Decision pause"
+        },
+        "neutral": {
+          "label": "Marking abandoned"
+        },
+        "failure": {
+          "label": "Fallback"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "young",
+    "cstart",
+    "mark",
+    "remark",
+    "cleanup",
+    "mixed"
+  ],
+  "states": [
+    {
+      "id": "young",
+      "type": "start",
+      "label": "Young-only",
+      "sublabel": "normal young GCs",
+      "tag": "STW pauses",
+      "step": "01"
+    },
+    {
+      "id": "cstart",
+      "type": "active",
+      "label": "Conc. Start",
+      "sublabel": "young GC + mark",
+      "tag": "STW pause",
+      "step": "02"
+    },
+    {
+      "id": "mark",
+      "type": "active",
+      "label": "Concurrent mark",
+      "sublabel": "SATB snapshot",
+      "tag": "concurrent",
+      "step": "03"
+    },
+    {
+      "id": "remark",
+      "type": "active",
+      "label": "Remark",
+      "sublabel": "refs, unload classes",
+      "tag": "STW pause",
+      "step": "04"
+    },
+    {
+      "id": "cleanup",
+      "type": "decision",
+      "label": "Cleanup",
+      "sublabel": "reclaim old?",
+      "tag": "STW pause",
+      "step": "05"
+    },
+    {
+      "id": "mixed",
+      "type": "active",
+      "label": "Mixed GCs",
+      "sublabel": "young + old regions",
+      "tag": "after a Prepare Mixed GC",
+      "step": "06"
+    },
+    {
+      "id": "undo",
+      "type": "neutral",
+      "label": "Mark Undo",
+      "sublabel": "marking not needed",
+      "tag": "concurrent"
+    },
+    {
+      "id": "full",
+      "type": "failure",
+      "label": "Full GC",
+      "sublabel": "in-place compaction of whole heap",
+      "tag": "Pause Full (G1 Compaction Pause)"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-ihop",
+      "from": "young",
+      "to": "cstart",
+      "label": ">= IHOP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-mark",
+      "from": "cstart",
+      "to": "mark",
+      "label": "start"
+    },
+    {
+      "id": "t-remark",
+      "from": "mark",
+      "to": "remark",
+      "label": "done"
+    },
+    {
+      "id": "t-cleanup",
+      "from": "remark",
+      "to": "cleanup",
+      "label": "rebuild"
+    },
+    {
+      "id": "t-prep",
+      "from": "cleanup",
+      "to": "mixed",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-back",
+      "from": "mixed",
+      "to": "young",
+      "label": "no candidates left",
+      "note": "G1MixedGCCountTarget=8 spreads them out"
+    },
+    {
+      "id": "t-skip",
+      "from": "cleanup",
+      "to": "young",
+      "label": "no"
+    },
+    {
+      "id": "t-undo",
+      "from": "cstart",
+      "to": "undo",
+      "label": "no need to mark"
+    },
+    {
+      "id": "t-undo-back",
+      "from": "undo",
+      "to": "young",
+      "label": "resume"
+    },
+    {
+      "id": "t-full-mark",
+      "from": "mark",
+      "to": "full",
+      "label": "heap exhausted",
+      "note": "marking didn't finish in time",
+      "variant": "security"
+    },
+    {
+      "id": "t-full-evac",
+      "from": "young",
+      "to": "full",
+      "label": "GC freed nothing",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two phases",
+      "items": [
+        "Young-only: normal young GCs fill the old gen gradually",
+        "Space reclamation: Mixed GCs also evacuate the most garbage-heavy old regions",
+        "Between Remark and Cleanup, G1 rebuilds remembered sets for candidate old regions"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "IHOP decides when",
+      "items": [
+        "Concurrent Start fires when old-gen occupancy crosses IHOP, also checked on every humongous allocation",
+        "Adaptive IHOP learns marking time; -XX:InitiatingHeapOccupancyPercent=45 is only its start value"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Full GC: last resort",
+      "items": [
+        "Often marking didn't finish in time; usually preceded by evacuation failures with reason Allocation",
+        "Fix: bigger heap, more -XX:ConcGCThreads, or start marking earlier",
+        "Afterwards G1 starts over in the young-only phase"
+      ]
+    }
+  ]
+}

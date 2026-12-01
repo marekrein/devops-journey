@@ -1,0 +1,69 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "A major collection in generational ZGC (JDK 25, -XX:+UseZGC)",
+    "output": "jvm-zgc-cycle.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "GC request" },
+        "frontend": { "label": "Barrier in application code" },
+        "security": { "label": "Stop-the-world pause" },
+        "backend": { "label": "Concurrent with the application" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "app", "label": "Java threads" },
+    { "id": "young", "label": "Young generation" },
+    { "id": "old", "label": "Old generation (major only)" }
+  ],
+  "mainPath": ["req", "pms", "ycm", "ypme", "ysel", "yprs", "ycr"],
+  "nodes": [
+    { "id": "req", "lane": "app", "col": 0, "type": "external", "label": "GC request", "sublabel": "allocation rate, timer, or stall" },
+    { "id": "storeb", "lane": "app", "col": 1, "type": "frontend", "label": "Store barrier", "sublabel": "SATB marking + remembered set" },
+    { "id": "loadb", "lane": "app", "col": 5, "type": "frontend", "label": "Load barrier", "sublabel": "strip color, fix moved pointer" },
+    { "id": "pms", "lane": "young", "col": 0, "type": "security", "label": "Pause Mark Start", "sublabel": "(Major): starts both marks" },
+    { "id": "ycm", "lane": "young", "col": 1, "type": "backend", "label": "Concurrent Mark", "sublabel": "finds old-gen roots too" },
+    { "id": "ypme", "lane": "young", "col": 2, "type": "security", "label": "Pause Mark End" },
+    { "id": "ysel", "lane": "young", "col": 3, "type": "backend", "label": "Select Relocation Set", "sublabel": "dense regions aged in place" },
+    { "id": "yprs", "lane": "young", "col": 4, "type": "security", "label": "Pause Relocate Start" },
+    { "id": "ycr", "lane": "young", "col": 5, "type": "backend", "label": "Concurrent Relocate", "sublabel": "survivors kept or promoted" },
+    { "id": "ocm", "lane": "old", "col": 1, "type": "backend", "label": "Concurrent Mark", "sublabel": "old generation" },
+    { "id": "opme", "lane": "old", "col": 2, "type": "security", "label": "Pause Mark End" },
+    { "id": "onon", "lane": "old", "col": 3, "type": "backend", "label": "Process Non-Strong", "sublabel": "references, class unloading" },
+    { "id": "oprs", "lane": "old", "col": 4, "type": "security", "label": "Pause Relocate Start", "sublabel": "after remapping young roots" },
+    { "id": "ocr", "lane": "old", "col": 5, "type": "backend", "label": "Concurrent Relocate", "sublabel": "compacts old regions" }
+  ],
+  "edges": [
+    { "id": "e-req", "from": "req", "to": "pms", "variant": "emphasis" },
+    { "id": "e-ycm", "from": "pms", "to": "ycm", "variant": "emphasis" },
+    { "id": "e-ypme", "from": "ycm", "to": "ypme" },
+    { "id": "e-ysel", "from": "ypme", "to": "ysel" },
+    { "id": "e-yprs", "from": "ysel", "to": "yprs" },
+    { "id": "e-ycr", "from": "yprs", "to": "ycr", "variant": "emphasis" },
+    { "id": "e-roots", "from": "ycm", "to": "ocm", "label": "young-to-old roots", "role": "branch" },
+    { "id": "e-opme", "from": "ocm", "to": "opme" },
+    { "id": "e-onon", "from": "opme", "to": "onon" },
+    { "id": "e-oprs", "from": "onon", "to": "oprs" },
+    { "id": "e-ocr", "from": "oprs", "to": "ocr" },
+    { "id": "e-store", "from": "storeb", "to": "ycm", "label": "overwritten refs", "role": "async", "variant": "dashed" },
+    { "id": "e-load", "from": "loadb", "to": "ycr", "label": "heals lazily", "role": "async", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "rose", "title": "Short pauses", "items": [
+      "Pause times are independent of heap size; JEP 439 targets under 1 ms",
+      "A minor collection runs only the young lane; a major adds the old lane"
+    ] },
+    { "dot": "cyan", "title": "Colored pointers", "items": [
+      "Heap references carry metadata bits; refs on the stack and in registers are colorless",
+      "Load barriers strip colors and fix moved pointers; store barriers mark and track old-to-young fields"
+    ] },
+    { "dot": "amber", "title": "Running it", "items": [
+      "Generational only since JDK 24: ZGenerational is obsolete (JEP 490)",
+      "Main knob is -Xmx headroom; too little and threads hit Allocation Stall"
+    ] }
+  ]
+}

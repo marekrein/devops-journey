@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How Spring MVC handles POST /orders",
+    "output": "spring-mvc-request.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "exception path"
+        },
+        "emphasis": {
+          "label": "main request"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "container",
+      "type": "external",
+      "label": "Servlet container",
+      "sublabel": "Filter chain"
+    },
+    {
+      "id": "ds",
+      "type": "backend",
+      "label": "DispatcherServlet",
+      "sublabel": "front controller"
+    },
+    {
+      "id": "hm",
+      "type": "backend",
+      "label": "HandlerMapping",
+      "sublabel": "finds the handler"
+    },
+    {
+      "id": "hi",
+      "type": "messagebus",
+      "label": "Interceptors",
+      "sublabel": "HandlerInterceptor"
+    },
+    {
+      "id": "ha",
+      "type": "backend",
+      "label": "HandlerAdapter",
+      "sublabel": "calls the method"
+    },
+    {
+      "id": "ctrl",
+      "type": "frontend",
+      "label": "@RestController",
+      "sublabel": "your method"
+    },
+    {
+      "id": "her",
+      "type": "security",
+      "label": "Error resolvers",
+      "sublabel": "HandlerExceptionResolver"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 225,
+      "label": "Filters"
+    },
+    {
+      "from": 240,
+      "to": 340,
+      "label": "Map"
+    },
+    {
+      "from": 350,
+      "to": 440,
+      "label": "preHandle"
+    },
+    {
+      "from": 455,
+      "to": 665,
+      "label": "Invoke"
+    },
+    {
+      "from": 680,
+      "to": 745,
+      "label": "postHandle"
+    },
+    {
+      "from": 760,
+      "to": 930,
+      "label": "If it throws"
+    },
+    {
+      "from": 945,
+      "to": 1045,
+      "label": "Complete"
+    }
+  ],
+  "messages": [
+    {
+      "id": "in",
+      "from": "container",
+      "to": "ds",
+      "y": 175,
+      "label": "last filter calls service()",
+      "variant": "emphasis",
+      "note": "Every filter ran first and could have ended the request"
+    },
+    {
+      "id": "gh",
+      "from": "ds",
+      "to": "hm",
+      "y": 262,
+      "label": "getHandler(request)"
+    },
+    {
+      "id": "chain",
+      "from": "hm",
+      "to": "ds",
+      "y": 290,
+      "label": "HandlerExecutionChain",
+      "variant": "return",
+      "note": "Handler method plus its interceptors"
+    },
+    {
+      "id": "pre",
+      "from": "ds",
+      "to": "hi",
+      "y": 372,
+      "label": "preHandle()",
+      "note": "false: the handler never runs"
+    },
+    {
+      "id": "pretrue",
+      "from": "hi",
+      "to": "ds",
+      "y": 420,
+      "label": "true",
+      "variant": "return"
+    },
+    {
+      "id": "handle",
+      "from": "ds",
+      "to": "ha",
+      "y": 482,
+      "label": "handle(req, res, handler)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "invoke",
+      "from": "ha",
+      "to": "ctrl",
+      "y": 512,
+      "label": "create(@Valid @RequestBody order)",
+      "note": "Argument resolvers; HttpMessageConverter reads the JSON body"
+    },
+    {
+      "id": "ret",
+      "from": "ctrl",
+      "to": "ha",
+      "y": 578,
+      "label": "return value",
+      "variant": "return"
+    },
+    {
+      "id": "written",
+      "from": "ha",
+      "to": "ds",
+      "y": 608,
+      "label": "body already written",
+      "variant": "return",
+      "note": "Return value handler wrote and committed the @ResponseBody"
+    },
+    {
+      "id": "post",
+      "from": "ds",
+      "to": "hi",
+      "y": 702,
+      "label": "postHandle()",
+      "note": "Only after success; too late to add headers"
+    },
+    {
+      "id": "boom",
+      "from": "ctrl",
+      "to": "ds",
+      "y": 782,
+      "label": "exception propagates",
+      "variant": "security",
+      "note": "@Valid failures land here too"
+    },
+    {
+      "id": "resolve",
+      "from": "ds",
+      "to": "her",
+      "y": 842,
+      "label": "resolveException(ex)",
+      "variant": "security",
+      "note": "Finds a matching @ExceptionHandler"
+    },
+    {
+      "id": "problem",
+      "from": "her",
+      "to": "ds",
+      "y": 900,
+      "label": "ProblemDetail as application/problem+json",
+      "variant": "return"
+    },
+    {
+      "id": "after",
+      "from": "ds",
+      "to": "hi",
+      "y": 972,
+      "label": "afterCompletion(ex)",
+      "note": "Any outcome, if preHandle returned true"
+    },
+    {
+      "id": "out",
+      "from": "ds",
+      "to": "container",
+      "y": 1030,
+      "label": "response back through the filters",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "ds",
+      "from": 170,
+      "to": 1036,
+      "type": "backend"
+    },
+    {
+      "participant": "hm",
+      "from": 257,
+      "to": 296,
+      "type": "backend"
+    },
+    {
+      "participant": "hi",
+      "from": 367,
+      "to": 426,
+      "type": "messagebus"
+    },
+    {
+      "participant": "ha",
+      "from": 477,
+      "to": 614,
+      "type": "backend"
+    },
+    {
+      "participant": "ctrl",
+      "from": 507,
+      "to": 584,
+      "type": "frontend"
+    },
+    {
+      "participant": "hi",
+      "from": 697,
+      "to": 720,
+      "type": "messagebus"
+    },
+    {
+      "participant": "her",
+      "from": 837,
+      "to": 906,
+      "type": "security"
+    },
+    {
+      "participant": "hi",
+      "from": 967,
+      "to": 990,
+      "type": "messagebus"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "orange",
+      "title": "Interceptors",
+      "items": [
+        "preHandle returning false stops the request",
+        "@ResponseBody is committed before postHandle: use ResponseBodyAdvice",
+        "Not a security layer: use Spring Security filters"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Arguments and bodies",
+      "items": [
+        "HandlerMethodArgumentResolvers bind each parameter",
+        "@RequestBody and @ResponseBody go through HttpMessageConverters",
+        "@Valid failures become 400 by default"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Errors",
+      "items": [
+        "Resolvers are a chain; null means try the next one",
+        "Unresolved exceptions reach the container's /error dispatch",
+        "Since 7.1 ProblemDetail.instance is no longer set to the path"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How Spring Security 7 filters a request",
+    "output": "spring-security-filter-chain.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "rejected (401 / 403)"
+        },
+        "emphasis": {
+          "label": "main request"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "container",
+      "type": "external",
+      "label": "Servlet container",
+      "sublabel": "→ DispatcherServlet"
+    },
+    {
+      "id": "dfp",
+      "type": "backend",
+      "label": "Servlet filter",
+      "sublabel": "DelegatingFilterProxy"
+    },
+    {
+      "id": "fcp",
+      "type": "security",
+      "label": "FilterChainProxy",
+      "sublabel": "Spring bean"
+    },
+    {
+      "id": "authf",
+      "type": "security",
+      "label": "Auth filter",
+      "sublabel": "BasicAuthenticationFilter"
+    },
+    {
+      "id": "pm",
+      "type": "backend",
+      "label": "ProviderManager",
+      "sublabel": "AuthenticationManager"
+    },
+    {
+      "id": "etf",
+      "type": "security",
+      "label": "Exception filter",
+      "sublabel": "401 / 403 translator"
+    },
+    {
+      "id": "authz",
+      "type": "security",
+      "label": "Authz filter",
+      "sublabel": "AuthorizationFilter"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 290,
+      "label": "Enter Spring"
+    },
+    {
+      "from": 300,
+      "to": 360,
+      "label": "Pick a chain"
+    },
+    {
+      "from": 370,
+      "to": 492,
+      "label": "Authenticate"
+    },
+    {
+      "from": 499,
+      "to": 680,
+      "label": "Authorize"
+    },
+    {
+      "from": 695,
+      "to": 800,
+      "label": "Bad credentials"
+    },
+    {
+      "from": 815,
+      "to": 945,
+      "label": "Anonymous, rule needs login"
+    },
+    {
+      "from": 960,
+      "to": 1060,
+      "label": "Logged in, not allowed"
+    }
+  ],
+  "messages": [
+    {
+      "id": "in",
+      "from": "container",
+      "to": "dfp",
+      "y": 175,
+      "label": "doFilter(req, res, chain)",
+      "variant": "emphasis",
+      "note": "Registered with the container, unaware of Spring beans"
+    },
+    {
+      "id": "deleg",
+      "from": "dfp",
+      "to": "fcp",
+      "y": 235,
+      "label": "delegate.doFilter()",
+      "variant": "emphasis",
+      "note": "Looks up the FilterChainProxy bean lazily"
+    },
+    {
+      "id": "match",
+      "from": "fcp",
+      "to": "authf",
+      "y": 312,
+      "label": "first matching SecurityFilterChain",
+      "variant": "emphasis",
+      "note": "Only the first RequestMatcher hit runs"
+    },
+    {
+      "id": "authn",
+      "from": "authf",
+      "to": "pm",
+      "y": 382,
+      "label": "authenticate(token)",
+      "note": "Tries each AuthenticationProvider"
+    },
+    {
+      "id": "authok",
+      "from": "pm",
+      "to": "authf",
+      "y": 440,
+      "label": "Authentication",
+      "variant": "return",
+      "note": "Filter stores it in SecurityContextHolder"
+    },
+    {
+      "id": "next1",
+      "from": "authf",
+      "to": "etf",
+      "y": 512,
+      "label": "chain.doFilter()",
+      "variant": "emphasis",
+      "note": "No credentials: continues as anonymous"
+    },
+    {
+      "id": "next2",
+      "from": "etf",
+      "to": "authz",
+      "y": 565,
+      "label": "chain.doFilter() inside try",
+      "variant": "emphasis",
+      "note": "ExceptionTranslationFilter catches what follows"
+    },
+    {
+      "id": "granted",
+      "from": "authz",
+      "to": "container",
+      "y": 625,
+      "label": "granted: rest of chain, then DispatcherServlet",
+      "variant": "emphasis",
+      "note": "AuthorizationFilter is last by default"
+    },
+    {
+      "id": "badcred",
+      "from": "pm",
+      "to": "authf",
+      "y": 707,
+      "label": "AuthenticationException",
+      "variant": "security"
+    },
+    {
+      "id": "r401a",
+      "from": "authf",
+      "to": "container",
+      "y": 737,
+      "label": "401 + WWW-Authenticate",
+      "variant": "security",
+      "note": "Context cleared; entry point invoked again"
+    },
+    {
+      "id": "deny1",
+      "from": "authz",
+      "to": "etf",
+      "y": 827,
+      "label": "AccessDeniedException",
+      "variant": "security",
+      "note": "AuthorizationManager denied the rule"
+    },
+    {
+      "id": "r401b",
+      "from": "etf",
+      "to": "container",
+      "y": 885,
+      "label": "401 via AuthenticationEntryPoint",
+      "variant": "security",
+      "note": "Not authenticated: context cleared, request saved"
+    },
+    {
+      "id": "deny2",
+      "from": "authz",
+      "to": "etf",
+      "y": 972,
+      "label": "AccessDeniedException",
+      "variant": "security"
+    },
+    {
+      "id": "r403",
+      "from": "etf",
+      "to": "container",
+      "y": 1002,
+      "label": "403 via AccessDeniedHandler",
+      "variant": "security",
+      "note": "Authenticated user lacks the authority"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "dfp",
+      "from": 170,
+      "to": 260,
+      "type": "backend"
+    },
+    {
+      "participant": "fcp",
+      "from": 230,
+      "to": 336,
+      "type": "security"
+    },
+    {
+      "participant": "authf",
+      "from": 307,
+      "to": 535,
+      "type": "security"
+    },
+    {
+      "participant": "pm",
+      "from": 377,
+      "to": 446,
+      "type": "backend"
+    },
+    {
+      "participant": "etf",
+      "from": 507,
+      "to": 590,
+      "type": "security"
+    },
+    {
+      "participant": "authz",
+      "from": 560,
+      "to": 650,
+      "type": "security"
+    },
+    {
+      "participant": "authf",
+      "from": 702,
+      "to": 762,
+      "type": "security"
+    },
+    {
+      "participant": "etf",
+      "from": 822,
+      "to": 910,
+      "type": "security"
+    },
+    {
+      "participant": "etf",
+      "from": 967,
+      "to": 1028,
+      "type": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Two proxies",
+      "items": [
+        "DelegatingFilterProxy bridges the container to Spring beans",
+        "FilterChainProxy runs the first SecurityFilterChain that matches",
+        "It also clears the SecurityContext and applies HttpFirewall"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "401 vs 403",
+      "items": [
+        "Not authenticated or AuthenticationException: entry point, 401",
+        "Authenticated but denied: AccessDeniedHandler, 403",
+        "Both translated by ExceptionTranslationFilter"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Gotchas",
+      "items": [
+        "Authorization runs on every dispatch, ERROR and FORWARD too",
+        "Filters added after AuthorizationFilter need authorization"
+      ]
+    }
+  ]
+}

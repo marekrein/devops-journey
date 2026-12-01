@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "@Version optimistic locking with two concurrent transactions",
+    "output": "data-optimistic-locking.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "conflict / failure"
+        },
+        "dashed": {
+          "label": "retry"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "a",
+      "type": "backend",
+      "label": "Transaction A",
+      "sublabel": "Hibernate session"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "READ COMMITTED"
+    },
+    {
+      "id": "b",
+      "type": "backend",
+      "label": "Transaction B",
+      "sublabel": "Hibernate session"
+    },
+    {
+      "id": "caller",
+      "type": "frontend",
+      "label": "Caller of B",
+      "sublabel": "retry policy"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 270,
+      "label": "Both read version 1"
+    },
+    {
+      "from": 280,
+      "to": 460,
+      "label": "Both flush"
+    },
+    {
+      "from": 470,
+      "to": 640,
+      "label": "B loses"
+    }
+  ],
+  "messages": [
+    {
+      "id": "aread",
+      "from": "a",
+      "to": "db",
+      "y": 165,
+      "label": "select \u2026 from product where id=?",
+      "variant": "default"
+    },
+    {
+      "id": "av1",
+      "from": "db",
+      "to": "a",
+      "y": 193,
+      "label": "price 10, version 1",
+      "variant": "return"
+    },
+    {
+      "id": "bread",
+      "from": "b",
+      "to": "db",
+      "y": 221,
+      "label": "select \u2026 from product where id=?",
+      "variant": "default"
+    },
+    {
+      "id": "bv1",
+      "from": "db",
+      "to": "b",
+      "y": 249,
+      "label": "price 10, version 1",
+      "variant": "return"
+    },
+    {
+      "id": "aupd",
+      "from": "a",
+      "to": "db",
+      "y": 292,
+      "label": "update \u2026 set price=12, version=2 where id=? and version=1",
+      "variant": "emphasis",
+      "note": "Hibernate bumps the version on every update"
+    },
+    {
+      "id": "a1row",
+      "from": "db",
+      "to": "a",
+      "y": 338,
+      "label": "1 row updated",
+      "variant": "return"
+    },
+    {
+      "id": "bupd",
+      "from": "b",
+      "to": "db",
+      "y": 366,
+      "label": "update \u2026 set price=15, version=2 where id=? and version=1",
+      "variant": "default",
+      "note": "Waits: A holds the row lock until it ends"
+    },
+    {
+      "id": "acommit",
+      "from": "a",
+      "to": "db",
+      "y": 412,
+      "label": "COMMIT",
+      "variant": "default"
+    },
+    {
+      "id": "b0row",
+      "from": "db",
+      "to": "b",
+      "y": 440,
+      "label": "0 rows updated",
+      "variant": "security",
+      "note": "WHERE re-checked on A's row: version=2"
+    },
+    {
+      "id": "ole",
+      "from": "b",
+      "to": "caller",
+      "y": 486,
+      "label": "OptimisticLockException",
+      "variant": "security",
+      "note": "Transaction B is marked for rollback"
+    },
+    {
+      "id": "retry",
+      "from": "caller",
+      "to": "b",
+      "y": 532,
+      "label": "retry in a new transaction",
+      "variant": "dashed",
+      "note": "Re-read: price 12, version 2"
+    },
+    {
+      "id": "bupd2",
+      "from": "b",
+      "to": "db",
+      "y": 578,
+      "label": "update \u2026 set price=15, version=3 where id=? and version=2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "b1row",
+      "from": "db",
+      "to": "b",
+      "y": 606,
+      "label": "1 row updated",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "a",
+      "from": 160,
+      "to": 417,
+      "type": "backend"
+    },
+    {
+      "participant": "b",
+      "from": 216,
+      "to": 491,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 287,
+      "to": 445,
+      "type": "database"
+    },
+    {
+      "participant": "b",
+      "from": 527,
+      "to": 611,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 573,
+      "to": 611,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "How the check works",
+      "items": [
+        "The version is in the WHERE clause; the row count is the verdict",
+        "No lock is held between the read and the update"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "When it surfaces",
+      "items": [
+        "The UPDATE runs at flush, so the exception often appears at commit",
+        "Call flush() to get it inside your method"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Retrying",
+      "items": [
+        "Retry the whole unit of work in a new transaction",
+        "Never set the @Version field yourself"
+      ]
+    }
+  ]
+}

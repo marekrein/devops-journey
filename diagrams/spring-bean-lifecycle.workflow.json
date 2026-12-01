@@ -1,0 +1,252 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Life of a Spring singleton bean",
+    "output": "spring-bean-lifecycle.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "Container step"
+        },
+        "frontend": {
+          "label": "Your bean's callback"
+        },
+        "messagebus": {
+          "label": "BeanPostProcessor hook"
+        },
+        "cloud": {
+          "label": "Usable bean"
+        },
+        "security": {
+          "label": "Failure"
+        },
+        "external": {
+          "label": "End of managed life"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "create",
+      "label": "Create"
+    },
+    {
+      "id": "initialize",
+      "label": "Initialize"
+    },
+    {
+      "id": "fail",
+      "label": "Failure",
+      "variant": "exception"
+    },
+    {
+      "id": "use",
+      "label": "Use"
+    },
+    {
+      "id": "end",
+      "label": "Shutdown"
+    }
+  ],
+  "mainPath": [
+    "defined",
+    "instantiate",
+    "populate",
+    "aware",
+    "bppBefore",
+    "init",
+    "bppAfter",
+    "ready"
+  ],
+  "nodes": [
+    {
+      "id": "defined",
+      "lane": "create",
+      "col": 0,
+      "type": "backend",
+      "label": "BeanDefinition",
+      "sublabel": "registered, not created"
+    },
+    {
+      "id": "instantiate",
+      "lane": "create",
+      "col": 1,
+      "type": "backend",
+      "label": "Instantiate",
+      "sublabel": "constructor or factory method"
+    },
+    {
+      "id": "populate",
+      "lane": "create",
+      "col": 2,
+      "type": "backend",
+      "label": "Populate",
+      "sublabel": "setter + field injection"
+    },
+    {
+      "id": "aware",
+      "lane": "create",
+      "col": 3,
+      "type": "frontend",
+      "label": "Aware callbacks",
+      "sublabel": "setBeanName … setApplicationContext"
+    },
+    {
+      "id": "bppBefore",
+      "lane": "initialize",
+      "col": 3,
+      "type": "messagebus",
+      "label": "BPP before-init",
+      "sublabel": "postProcessBeforeInitialization"
+    },
+    {
+      "id": "init",
+      "lane": "initialize",
+      "col": 4,
+      "type": "frontend",
+      "label": "Init callbacks",
+      "sublabel": "@PostConstruct → afterPropertiesSet",
+      "tag": "on the raw bean"
+    },
+    {
+      "id": "bppAfter",
+      "lane": "initialize",
+      "col": 5,
+      "type": "messagebus",
+      "label": "BPP after-init",
+      "sublabel": "postProcessAfterInitialization",
+      "tag": "AOP proxy created here"
+    },
+    {
+      "id": "ready",
+      "lane": "use",
+      "col": 5,
+      "type": "cloud",
+      "label": "Ready",
+      "sublabel": "proxy (or raw bean) injected"
+    },
+    {
+      "id": "prototype",
+      "lane": "use",
+      "col": 4,
+      "type": "external",
+      "label": "Prototype handed out",
+      "sublabel": "no destroy callbacks"
+    },
+    {
+      "id": "failed",
+      "lane": "fail",
+      "col": 4,
+      "type": "security",
+      "label": "Refresh cancelled",
+      "sublabel": "created singletons destroyed"
+    },
+    {
+      "id": "destroyed",
+      "lane": "end",
+      "col": 5,
+      "type": "external",
+      "label": "Destroyed",
+      "sublabel": "@PreDestroy → destroy()"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-inst",
+      "from": "defined",
+      "to": "instantiate",
+      "label": "create"
+    },
+    {
+      "id": "e-pop",
+      "from": "instantiate",
+      "to": "populate",
+      "label": "inject"
+    },
+    {
+      "id": "e-aware",
+      "from": "populate",
+      "to": "aware"
+    },
+    {
+      "id": "e-bppb",
+      "from": "aware",
+      "to": "bppBefore",
+      "label": "each BPP"
+    },
+    {
+      "id": "e-init",
+      "from": "bppBefore",
+      "to": "init"
+    },
+    {
+      "id": "e-bppa",
+      "from": "init",
+      "to": "bppAfter",
+      "label": "each BPP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-ready",
+      "from": "bppAfter",
+      "to": "ready",
+      "label": "may return a wrapper",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-fail",
+      "from": "init",
+      "to": "failed",
+      "label": "callback throws",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-proto",
+      "from": "ready",
+      "to": "prototype",
+      "label": "prototype scope",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-close",
+      "from": "ready",
+      "to": "destroyed",
+      "label": "context close",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Callback order",
+      "items": [
+        "Init: @PostConstruct, afterPropertiesSet, then init-method",
+        "Destroy mirrors it: @PreDestroy, destroy(), destroy-method",
+        "Aware setters run after injection, before any init method"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Where proxies come from",
+      "items": [
+        "Auto-proxy creators are BeanPostProcessors",
+        "They wrap the bean in postProcessAfterInitialization",
+        "Init callbacks see the raw bean, so no @Transactional there"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Prototype beans never get destroy callbacks",
+        "BPPs and beans they reference are not auto-proxied"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a virtual thread blocks without blocking its carrier (JDK 25)",
+    "output": "conc-virtual-thread.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "emphasis": {
+          "label": "key step"
+        },
+        "security": {
+          "label": "pinned: carrier stays blocked"
+        },
+        "dashed": {
+          "label": "asynchronous wake-up or compensation"
+        },
+        "return": {
+          "label": "carrier handed back or remounted"
+        },
+        "default": {
+          "label": "call"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "external",
+      "label": "Your code",
+      "sublabel": "Thread.ofVirtual().start(task)"
+    },
+    {
+      "id": "vt",
+      "type": "frontend",
+      "label": "VirtualThread",
+      "sublabel": "Continuation + heap stack"
+    },
+    {
+      "id": "fjp",
+      "type": "messagebus",
+      "label": "Scheduler",
+      "sublabel": "ForkJoinPool, FIFO"
+    },
+    {
+      "id": "c1",
+      "type": "backend",
+      "label": "Carrier 1",
+      "sublabel": "platform thread"
+    },
+    {
+      "id": "c2",
+      "type": "backend",
+      "label": "Carrier 2",
+      "sublabel": "platform thread"
+    },
+    {
+      "id": "os",
+      "type": "database",
+      "label": "Socket",
+      "sublabel": "non-blocking OS call"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 270,
+      "label": "Start and mount"
+    },
+    {
+      "from": 280,
+      "to": 410,
+      "label": "Block and unmount"
+    },
+    {
+      "from": 420,
+      "to": 560,
+      "label": "Resume anywhere"
+    },
+    {
+      "from": 570,
+      "to": 740,
+      "label": "Still pinned in JDK 25"
+    }
+  ],
+  "messages": [
+    {
+      "id": "start",
+      "from": "app",
+      "to": "fjp",
+      "y": 165,
+      "label": "start(): submitRunContinuation",
+      "variant": "emphasis",
+      "note": "Default scheduler: parallelism = available processors"
+    },
+    {
+      "id": "take",
+      "from": "fjp",
+      "to": "c1",
+      "y": 215,
+      "label": "run task on a free carrier",
+      "variant": "default"
+    },
+    {
+      "id": "mount",
+      "from": "c1",
+      "to": "vt",
+      "y": 245,
+      "label": "mount(); cont.run()",
+      "variant": "default",
+      "note": "currentThread() is the virtual thread"
+    },
+    {
+      "id": "read",
+      "from": "vt",
+      "to": "os",
+      "y": 295,
+      "label": "socket read: no bytes yet",
+      "variant": "default"
+    },
+    {
+      "id": "yield",
+      "from": "vt",
+      "to": "c1",
+      "y": 325,
+      "label": "park(): Continuation.yield",
+      "variant": "emphasis",
+      "note": "Frames move to a heap stack chunk; state PARKED"
+    },
+    {
+      "id": "free",
+      "from": "c1",
+      "to": "fjp",
+      "y": 380,
+      "label": "unmount(): carrier free",
+      "variant": "return",
+      "note": "Carrier 1 runs other virtual threads"
+    },
+    {
+      "id": "ready",
+      "from": "os",
+      "to": "fjp",
+      "y": 435,
+      "label": "bytes ready: unpark()",
+      "variant": "dashed",
+      "note": "State UNPARKED, resubmitted to the scheduler"
+    },
+    {
+      "id": "take2",
+      "from": "fjp",
+      "to": "c2",
+      "y": 490,
+      "label": "run on any free carrier",
+      "variant": "default",
+      "note": "No carrier affinity"
+    },
+    {
+      "id": "mount2",
+      "from": "c2",
+      "to": "vt",
+      "y": 540,
+      "label": "mount; resume after read()",
+      "variant": "return"
+    },
+    {
+      "id": "sync",
+      "from": "vt",
+      "to": "c2",
+      "y": 585,
+      "label": "block in synchronized or wait()",
+      "variant": "default",
+      "note": "Unmounts since JDK 24 (JEP 491)"
+    },
+    {
+      "id": "pin",
+      "from": "vt",
+      "to": "c2",
+      "y": 640,
+      "label": "block under native frame or <clinit>",
+      "variant": "security",
+      "note": "Yield fails: PINNED, carrier blocked; JFR jdk.VirtualThreadPinned"
+    },
+    {
+      "id": "fs",
+      "from": "c2",
+      "to": "fjp",
+      "y": 700,
+      "label": "file I/O captures carrier",
+      "variant": "dashed",
+      "note": "Scheduler compensates: adds a carrier, up to maxPoolSize"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "fjp",
+      "from": 160,
+      "to": 220,
+      "type": "messagebus"
+    },
+    {
+      "participant": "c1",
+      "from": 210,
+      "to": 386,
+      "type": "backend"
+    },
+    {
+      "participant": "vt",
+      "from": 240,
+      "to": 330,
+      "type": "frontend"
+    },
+    {
+      "participant": "os",
+      "from": 290,
+      "to": 440,
+      "type": "database"
+    },
+    {
+      "participant": "fjp",
+      "from": 430,
+      "to": 495,
+      "type": "messagebus"
+    },
+    {
+      "participant": "c2",
+      "from": 485,
+      "to": 715,
+      "type": "backend"
+    },
+    {
+      "participant": "vt",
+      "from": 535,
+      "to": 650,
+      "type": "frontend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Unmounts (frees the carrier)",
+      "items": [
+        "Socket I/O, BlockingQueue.take(), LockSupport.park()",
+        "synchronized and Object.wait() since JDK 24 (JEP 491)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pins (carrier blocked)",
+      "items": [
+        "Blocking under a native method or foreign function",
+        "Blocking while loading a class or inside a class initializer",
+        "Waiting for another thread to initialise a class"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Tuning knobs",
+      "items": [
+        "jdk.virtualThreadScheduler.parallelism / .maxPoolSize",
+        "jdk.tracePinnedThreads is gone; use the JFR event"
+      ]
+    }
+  ]
+}

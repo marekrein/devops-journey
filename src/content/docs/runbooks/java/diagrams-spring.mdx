@@ -1,0 +1,69 @@
+---
+title: "Diagrams — Spring"
+description: "Bean lifecycle, Boot startup, the MVC request path, the Security filter chain, @Transactional proxies and Spring Data repositories."
+draft: false
+sidebar: { order: 13, label: "Diagrams — Spring" }
+---
+import Diagram from '../../../../components/Diagram.astro';
+
+Bean lifecycle, Boot startup, the MVC request path, the Security filter chain, @Transactional proxies and Spring Data repositories. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+
+## How Spring creates and destroys a bean
+
+<Diagram id="spring-bean-lifecycle" title={'How Spring creates and destroys a bean'} height={543} />
+
+A singleton bean is instantiated, injected, handed its Aware callbacks, and then initialised between the two BeanPostProcessor hooks; only after that is it published for injection. The step people forget is the last hook: auto-proxy creators are BeanPostProcessors that wrap the bean in `postProcessAfterInitialization`, so `@PostConstruct` and other init methods run on the raw object, before any `@Transactional` or other advice exists.
+
+**Read it like this:** Follow the main path left to right through Create and Initialize, then down to Ready. Orange boxes are BeanPostProcessor hooks, blue boxes are your bean's own callbacks, and the lower lanes show what happens on failure, for prototype scope and at shutdown.
+
+**Sources:** [Spring Framework — Customizing the Nature of a Bean](https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html) · [BeanFactory Javadoc — standard initialization order](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/beans/factory/BeanFactory.html) · [Spring Framework — Container Extension Points](https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html) · [AbstractAutoProxyCreator Javadoc](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/aop/framework/autoproxy/AbstractAutoProxyCreator.html) · [Spring Framework — Using @PostConstruct and @PreDestroy](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/postconstruct-and-predestroy-annotations.html) · [Spring Framework — Bean Scopes](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html) · [AbstractApplicationContext.refresh() at v7.1.0](https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context/src/main/java/org/springframework/context/support/AbstractApplicationContext.java)
+
+## What SpringApplication.run does
+
+<Diagram id="spring-boot-startup" title={'What SpringApplication.run does'} height={505} />
+
+`SpringApplication.run` prepares the Environment, prints the banner, creates the right ApplicationContext for the classpath and then calls `refresh()`, where your configuration is parsed, auto-configuration is imported and every non-lazy singleton is built. People often think auto-configuration competes with their own beans; it is a `DeferredImportSelector`, so it is processed after your `@Configuration` classes, which is why `@ConditionalOnMissingBean` can back off when you declare a bean yourself. The embedded web server is created in `onRefresh` but only starts listening in `finishRefresh`, after all singletons exist.
+
+**Read it like this:** Start top left and follow the snake: the top lane runs left to right, `refresh()` runs right to left, and the bottom lane finishes left to right. Green boxes are SpringApplication steps, blue boxes are refresh steps, grey boxes touch the web server, and the red lane is where any startup exception ends up.
+
+**Sources:** [SpringApplication.run at v4.2.0](https://github.com/spring-projects/spring-boot/blob/v4.2.0/core/spring-boot/src/main/java/org/springframework/boot/SpringApplication.java) · [Spring Boot — SpringApplication (events, web environment, runners)](https://docs.spring.io/spring-boot/reference/features/spring-application.html) · [Spring Boot — Creating Your Own Auto-configuration](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html) · [Spring Boot — Auto-configuration](https://docs.spring.io/spring-boot/reference/using/auto-configuration.html) · [DeferredImportSelector Javadoc](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/context/annotation/DeferredImportSelector.html) · [ConfigurationClassPostProcessor Javadoc](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/context/annotation/ConfigurationClassPostProcessor.html) · [AbstractApplicationContext.refresh() at v7.1.0](https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context/src/main/java/org/springframework/context/support/AbstractApplicationContext.java) · [ServletWebServerApplicationContext at v4.2.0](https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-web-server/src/main/java/org/springframework/boot/web/server/servlet/context/ServletWebServerApplicationContext.java) · [WebServerStartStopLifecycle at v4.2.0](https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-web-server/src/main/java/org/springframework/boot/web/server/servlet/context/WebServerStartStopLifecycle.java)
+
+## How Spring MVC handles a request
+
+<Diagram id="spring-mvc-request" title={'How Spring MVC handles a request'} height={848} />
+
+After the servlet filters, `DispatcherServlet` asks a HandlerMapping for the handler and its interceptors, runs `preHandle`, and lets a HandlerAdapter resolve the arguments, call your controller and handle the return value. The common mistake is expecting `postHandle` to change a REST response: for `@ResponseBody` and `ResponseEntity` methods the body is written and committed inside the HandlerAdapter, before `postHandle` runs, so use `ResponseBodyAdvice` instead. Exceptions go to a chain of HandlerExceptionResolvers, where `@ExceptionHandler` methods can return a `ProblemDetail`.
+
+**Read it like this:** Read top to bottom; green arrows are the main request, dashed grey arrows are returns, and the red dashed arrows in "If it throws" are the alternative path when the controller fails. `afterCompletion` runs on either path.
+
+**Sources:** [Spring Framework — DispatcherServlet Processing](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/sequence.html) · [Spring Framework — Interception](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/handlermapping-interceptor.html) · [HandlerInterceptor Javadoc](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/HandlerInterceptor.html) · [RequestMappingHandlerAdapter Javadoc](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/mvc/method/annotation/RequestMappingHandlerAdapter.html) · [Spring Framework — @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) · [Spring Framework — Exceptions](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/exceptionhandlers.html) · [Spring Framework — Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) · [Spring Security — A Review of Filters](https://docs.spring.io/spring-security/reference/servlet/architecture.html)
+
+## How Spring Security filters a request
+
+<Diagram id="spring-security-filter-chain" title={'How Spring Security filters a request'} height={845} />
+
+The servlet container only knows `DelegatingFilterProxy`; it hands the request to the `FilterChainProxy` bean, which runs the first `SecurityFilterChain` whose matcher fits. Authentication filters call the `AuthenticationManager` (usually `ProviderManager`) and store the result in the `SecurityContextHolder`; `AuthorizationFilter`, last by default, decides access. What people get wrong is 401 versus 403: `ExceptionTranslationFilter` turns an `AccessDeniedException` into a 401 through the `AuthenticationEntryPoint` when the user is not authenticated, and into a 403 through the `AccessDeniedHandler` only when they are.
+
+**Read it like this:** The green arrows are the request that gets through. The three red segments below are alternatives: wrong credentials, an anonymous user hitting a protected rule (401) and an authenticated user without the authority (403).
+
+**Sources:** [Spring Security — Servlet Architecture](https://docs.spring.io/spring-security/reference/servlet/architecture.html) · [Spring Security — Servlet Authentication Architecture](https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html) · [Spring Security — Basic Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html) · [Spring Security — Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) · [AccessDeniedHandlerImpl Javadoc](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/access/AccessDeniedHandlerImpl.html)
+
+## What happens when you call a @Transactional method
+
+<Diagram id="spring-transactional-proxy" title={'What happens when you call a @Transactional method'} height={874} />
+
+`@Transactional` works through an AOP proxy: the proxy's `TransactionInterceptor` asks the `PlatformTransactionManager` for a transaction according to the propagation setting, calls your method, then commits, or rolls back if it threw. Two things catch people out. By default only `RuntimeException` and `Error` cause a rollback, so a checked exception commits. And only calls that come in through the proxy are intercepted: `this.audit()` inside the same bean skips the interceptor, so its own `@Transactional` settings never apply.
+
+**Read it like this:** Follow the green arrows from the caller through the proxy to your object and back. The red dashed arrows are the rollback path and the self-invocation pitfall.
+
+**Sources:** [Spring Framework — Understanding the Declarative Transaction Implementation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html) · [Spring Framework — Using @Transactional (proxy mode, self-invocation)](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html) · [Spring Framework — Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html) · [Spring Framework — Transaction Propagation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html) · [Spring Framework — Transaction Abstraction](https://docs.spring.io/spring-framework/reference/data-access/transaction/strategies.html)
+
+## What a Spring Data JPA repository call does
+
+<Diagram id="spring-data-repository" title={'What a Spring Data JPA repository call does'} height={745} />
+
+A Spring Data repository is a proxy. At startup it resolves a query for each query method (a `@Query`, then a named query, otherwise one derived from the method name), and CRUD methods such as `save` are delegated to `SimpleJpaRepository`. `save` calls `persist` for a new entity and `merge` otherwise, and `merge` returns a different, managed object. Keep working with the instance you passed in and your later changes may never be saved: always use the return value of `save`.
+
+**Read it like this:** Read top to bottom: the purple dashed arrows run once at startup, green arrows are your calls, and the red dashed `merge` arrow marks where the returned object differs from the one you passed.
+
+**Sources:** [Spring Data JPA — Query Lookup Strategies](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html) · [Spring Data JPA — JPA Query Methods](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html) · [Spring Data JPA — Persisting Entities](https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html) · [Spring Data JPA — Transactionality](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html) · [CrudRepository.save Javadoc](https://docs.spring.io/spring-data/commons/docs/current/api/org/springframework/data/repository/CrudRepository.html) · [Jakarta Persistence 3.2 — EntityManager.persist / merge](https://jakarta.ee/specifications/persistence/3.2/apidocs/jakarta.persistence/jakarta/persistence/EntityManager.html)

@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Lazy associations: proxies, N+1 and LazyInitializationException",
+    "output": "data-lazy-loading.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "failure"
+        },
+        "dashed": {
+          "label": "alternative fix"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "Service code",
+      "sublabel": "iterates the books"
+    },
+    {
+      "id": "session",
+      "type": "backend",
+      "label": "Session",
+      "sublabel": "persistence context"
+    },
+    {
+      "id": "coll",
+      "type": "backend",
+      "label": "book.authors",
+      "sublabel": "unfetched PersistentSet"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Book, Book_Author"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 290,
+      "label": "Query"
+    },
+    {
+      "from": 300,
+      "to": 420,
+      "label": "N+1 inside the session"
+    },
+    {
+      "from": 430,
+      "to": 530,
+      "label": "After the session closes"
+    },
+    {
+      "from": 540,
+      "to": 720,
+      "label": "Fixes"
+    }
+  ],
+  "messages": [
+    {
+      "id": "q",
+      "from": "app",
+      "to": "session",
+      "y": 165,
+      "label": "from Book order by isbn",
+      "variant": "default"
+    },
+    {
+      "id": "qsql",
+      "from": "session",
+      "to": "db",
+      "y": 193,
+      "label": "select \u2026 from Book",
+      "variant": "default"
+    },
+    {
+      "id": "qrows",
+      "from": "db",
+      "to": "session",
+      "y": 221,
+      "label": "N rows",
+      "variant": "return"
+    },
+    {
+      "id": "list",
+      "from": "session",
+      "to": "app",
+      "y": 249,
+      "label": "List<Book>",
+      "variant": "return",
+      "note": "@ManyToMany is LAZY: authors is an unfetched wrapper"
+    },
+    {
+      "id": "touch",
+      "from": "app",
+      "to": "coll",
+      "y": 312,
+      "label": "book.getAuthors().forEach(\u2026)",
+      "variant": "emphasis",
+      "note": "First access while the session is open"
+    },
+    {
+      "id": "lazysel",
+      "from": "coll",
+      "to": "db",
+      "y": 358,
+      "label": "select \u2026 where books_isbn=?",
+      "variant": "default",
+      "note": "One select per Book: 1 + N round trips"
+    },
+    {
+      "id": "lazyrows",
+      "from": "db",
+      "to": "coll",
+      "y": 404,
+      "label": "authors of one book",
+      "variant": "return"
+    },
+    {
+      "id": "late",
+      "from": "app",
+      "to": "coll",
+      "y": 444,
+      "label": "getAuthors() after the session ended",
+      "variant": "security",
+      "note": "Detached: no context left to fetch from"
+    },
+    {
+      "id": "lie",
+      "from": "coll",
+      "to": "app",
+      "y": 490,
+      "label": "LazyInitializationException",
+      "variant": "security"
+    },
+    {
+      "id": "jf",
+      "from": "app",
+      "to": "session",
+      "y": 554,
+      "label": "join fetch b.authors / EntityGraph",
+      "variant": "emphasis",
+      "note": "Plan the fetch up front"
+    },
+    {
+      "id": "jfsql",
+      "from": "session",
+      "to": "db",
+      "y": 600,
+      "label": "select \u2026 left join author \u2026",
+      "variant": "emphasis",
+      "note": "One query loads books and authors"
+    },
+    {
+      "id": "bf",
+      "from": "coll",
+      "to": "db",
+      "y": 650,
+      "label": "batch fetch: where books_isbn = any(?)",
+      "variant": "dashed",
+      "note": "@BatchSize or default_batch_fetch_size: fewer selects, still lazy"
+    },
+    {
+      "id": "bfrows",
+      "from": "db",
+      "to": "coll",
+      "y": 706,
+      "label": "authors of many books",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "session",
+      "from": 160,
+      "to": 254,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 188,
+      "to": 226,
+      "type": "database"
+    },
+    {
+      "participant": "coll",
+      "from": 307,
+      "to": 409,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 353,
+      "to": 409,
+      "type": "database"
+    },
+    {
+      "participant": "coll",
+      "from": 439,
+      "to": 495,
+      "type": "backend"
+    },
+    {
+      "participant": "session",
+      "from": 549,
+      "to": 605,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 595,
+      "to": 711,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "orange",
+      "title": "Proxies and wrappers",
+      "items": [
+        "A proxy holds no state until a method needs it",
+        "getId() on a proxy and getReference() fetch nothing"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Defaults that bite",
+      "items": [
+        "@ManyToOne and @OneToOne are EAGER unless you say fetch = LAZY",
+        "Lazy loading works only while the session is open"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Fix order",
+      "items": [
+        "Map associations LAZY, then fetch per use case",
+        "Prefer join fetch or an EntityGraph; batch fetching only mitigates"
+      ]
+    }
+  ]
+}

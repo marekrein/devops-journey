@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How Function<String, Integer> f = s -> s.length() + k runs",
+    "output": "lang-indy-lambda.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "javac",
+      "type": "external",
+      "label": "javac",
+      "sublabel": "compile time"
+    },
+    {
+      "id": "caller",
+      "type": "backend",
+      "label": "Caller method",
+      "sublabel": "main(), bytecode"
+    },
+    {
+      "id": "jvm",
+      "type": "cloud",
+      "label": "JVM linker",
+      "sublabel": "invokedynamic"
+    },
+    {
+      "id": "lmf",
+      "type": "messagebus",
+      "label": "LambdaMetafactory",
+      "sublabel": "bootstrap method"
+    },
+    {
+      "id": "cls",
+      "type": "frontend",
+      "label": "Lambda class",
+      "sublabel": "hidden nestmate class"
+    },
+    {
+      "id": "impl",
+      "type": "database",
+      "label": "lambda$main$0",
+      "sublabel": "private synthetic method"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 270,
+      "label": "Compile"
+    },
+    {
+      "from": 280,
+      "to": 540,
+      "label": "First execution: link"
+    },
+    {
+      "from": 550,
+      "to": 680,
+      "label": "Later executions"
+    },
+    {
+      "from": 695,
+      "to": 820,
+      "label": "f.apply(\"abc\")"
+    }
+  ],
+  "messages": [
+    {
+      "id": "desugar",
+      "from": "javac",
+      "to": "impl",
+      "y": 165,
+      "label": "move the body into lambda$main$0",
+      "variant": "default",
+      "note": "static unless the body uses this; k becomes a parameter"
+    },
+    {
+      "id": "emit",
+      "from": "javac",
+      "to": "caller",
+      "y": 225,
+      "label": "emit invokedynamic + BootstrapMethods",
+      "variant": "default",
+      "note": "Static args: method type, impl handle"
+    },
+    {
+      "id": "indy1",
+      "from": "caller",
+      "to": "jvm",
+      "y": 295,
+      "label": "invokedynamic apply(int k): Function",
+      "variant": "emphasis",
+      "note": "First run resolves the call site"
+    },
+    {
+      "id": "boot",
+      "from": "jvm",
+      "to": "lmf",
+      "y": 355,
+      "label": "metafactory(lookup, \"apply\", …)",
+      "variant": "default",
+      "note": "Bootstrap method from the constant pool"
+    },
+    {
+      "id": "spin",
+      "from": "lmf",
+      "to": "cls",
+      "y": 415,
+      "label": "spin class implementing Function",
+      "variant": "default",
+      "note": "Defined as a hidden class, nestmate of the caller"
+    },
+    {
+      "id": "site",
+      "from": "lmf",
+      "to": "jvm",
+      "y": 475,
+      "label": "ConstantCallSite",
+      "variant": "return",
+      "note": "Bound to this instruction for good"
+    },
+    {
+      "id": "obj1",
+      "from": "jvm",
+      "to": "caller",
+      "y": 505,
+      "label": "Function object",
+      "variant": "return"
+    },
+    {
+      "id": "indy2",
+      "from": "caller",
+      "to": "jvm",
+      "y": 565,
+      "label": "invokedynamic again",
+      "variant": "emphasis",
+      "note": "Bootstrap method is not re-executed"
+    },
+    {
+      "id": "obj2",
+      "from": "jvm",
+      "to": "caller",
+      "y": 625,
+      "label": "capturing: new instance holding k",
+      "variant": "return",
+      "note": "Non-capturing lambda: one cached instance"
+    },
+    {
+      "id": "apply",
+      "from": "caller",
+      "to": "cls",
+      "y": 715,
+      "label": "f.apply(\"abc\")",
+      "variant": "emphasis"
+    },
+    {
+      "id": "call",
+      "from": "cls",
+      "to": "impl",
+      "y": 745,
+      "label": "lambda$main$0(k, \"abc\")",
+      "variant": "default",
+      "note": "Captured k is prepended"
+    },
+    {
+      "id": "ret",
+      "from": "impl",
+      "to": "caller",
+      "y": 805,
+      "label": "Integer",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "javac",
+      "from": 160,
+      "to": 230,
+      "type": "external"
+    },
+    {
+      "participant": "jvm",
+      "from": 290,
+      "to": 510,
+      "type": "cloud"
+    },
+    {
+      "participant": "lmf",
+      "from": 350,
+      "to": 480,
+      "type": "messagebus"
+    },
+    {
+      "participant": "cls",
+      "from": 410,
+      "to": 430,
+      "type": "frontend"
+    },
+    {
+      "participant": "jvm",
+      "from": 560,
+      "to": 630,
+      "type": "cloud"
+    },
+    {
+      "participant": "cls",
+      "from": 710,
+      "to": 750,
+      "type": "frontend"
+    },
+    {
+      "participant": "impl",
+      "from": 740,
+      "to": 810,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Link once, capture often",
+      "items": [
+        "Linkage runs once per invokedynamic instruction",
+        "Each later execution only invokes the call site's target",
+        "Lambda identity is unspecified: never == or lock on one"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "String concatenation (JEP 280)",
+      "items": [
+        "javac emits invokedynamic for a + \"(\" + b + \")\"",
+        "Bootstrap: StringConcatFactory.makeConcatWithConstants",
+        "Recipe \\1 marks an argument; constants stay inline"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Captured locals must be final or effectively final",
+        "Stateless lambdas may be one shared instance",
+        "Method references skip desugaring: the target is the method"
+      ]
+    }
+  ]
+}

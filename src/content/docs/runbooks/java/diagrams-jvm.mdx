@@ -1,0 +1,69 @@
+---
+title: "Diagrams — JVM runtime"
+description: "Memory areas, class initialisation, allocation, G1 and ZGC cycles, and tiered JIT compilation."
+draft: false
+sidebar: { order: 10, label: "Diagrams — JVM runtime" }
+---
+import Diagram from '../../../../components/Diagram.astro';
+
+Memory areas, class initialisation, allocation, G1 and ZGC cycles, and tiered JIT compilation. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+
+## How the JVM lays out its run-time memory
+
+<Diagram id="jvm-memory-areas" title={'How the JVM lays out its run-time memory'} height={607} />
+
+The JVM specification defines six run-time data areas. Three belong to each thread: the pc register, the JVM stack of frames, and the native method stack. Three are shared and created at start-up: the heap, the method area, and a run-time constant pool per class. HotSpot adds two native-memory areas outside the heap: Metaspace for class metadata and the code cache for JIT-compiled code. A common mistake is to think static fields live in Metaspace. Since JDK 8, class statics and interned Strings live in the Java heap; only class metadata moved to native memory.
+
+**Read it like this:** Start at the thread at the top. Cyan boxes exist once per thread, purple boxes are shared JVMS areas, and orange boxes are HotSpot's native-memory areas. Dashed arrows are HotSpot implementation choices, not spec requirements.
+
+**Sources:** [JVMS 25 — §2.5 Run-Time Data Areas](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html#jvms-2.5) · [JEP 122: Remove the Permanent Generation](https://openjdk.org/jeps/122) · [JEP 197: Segmented Code Cache](https://openjdk.org/jeps/197) · [The java command (JDK 25): -Xss, -XX:MaxMetaspaceSize, -XX:ReservedCodeCacheSize, -XX:+SegmentedCodeCache](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
+
+## How the JVM initializes a class
+
+<Diagram id="jvm-class-init" title={'How the JVM initializes a class'} height={624} />
+
+A class is initialized right before its first active use: `new`, a static method call, or a read or write of a static field that isn't a constant variable. Each class has its own initialization lock, and only one thread runs `<clinit>`; other threads wait. Two things catch people out. A recursive request from the thread that is already initializing returns at once, so code inside the cycle can see static fields still at their default values. And a failed initialization is permanent: the first attempt throws the original exception (or `ExceptionInInitializerError`), and every later use throws `NoClassDefFoundError`.
+
+**Read it like this:** Follow the green main path from the trigger through the lock to `<clinit>`. Purple steps hold the init lock LC, green steps run with the lock released, orange boxes are early returns or waits, and the red lane is failure.
+
+**Sources:** [JLS 25 — §12.4.1 When Initialization Occurs](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.1) · [JLS 25 — §12.4.2 Detailed Initialization Procedure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.2) · [JVMS 25 — §5.5 Initialization](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.5) · [Class.forName (JDK 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html)
+
+## How HotSpot allocates a new object
+
+<Diagram id="jvm-allocation" title={'How HotSpot allocates a new object'} height={647} />
+
+Almost every `new` is a pointer bump in the thread's own TLAB (thread-local allocation buffer), a chunk of eden, so threads don't need to synchronize. When the TLAB is full, HotSpot either retires it and takes a new one, or, if a lot of space is left, keeps it and puts just this object in shared eden. With G1, the default collector, an object of at least half a region is humongous: it skips eden and goes straight into contiguous old regions. That is why large arrays can trigger marking or a Full GC long before the heap looks full.
+
+**Read it like this:** The top lane is the fast path. Each lane below is a slower fallback: slow path, shared heap, a stop-the-world collection, and finally `OutOfMemoryError`. Red dashed arrows are failure escalations.
+
+**Sources:** [HotSpot GC Tuning Guide 25 — Garbage Collector Implementation](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html) · [HotSpot GC Tuning Guide 25 — G1: Heap Layout, Humongous Objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html) · [memAllocator.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/shared/memAllocator.cpp) · [threadLocalAllocBuffer.inline.hpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/shared/threadLocalAllocBuffer.inline.hpp) · [g1CollectedHeap.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1CollectedHeap.cpp) · [g1VMOperations.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1VMOperations.cpp) · [HotSpot Glossary — TLAB](https://openjdk.org/groups/hotspot/docs/HotSpotGlossary.html) · [The java command (JDK 25): -XX:+UseTLAB](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
+
+## How G1's collection cycle works
+
+<Diagram id="jvm-g1-cycle" title={"How G1's collection cycle works"} height={265} />
+
+G1 alternates between two phases. In the young-only phase, normal young GCs gradually fill the old generation. When old-gen occupancy crosses the Initiating Heap Occupancy threshold (IHOP), a Concurrent Start pause kicks off marking, and Remark and Cleanup pauses finish it. Then come Mixed GCs, which also evacuate the old regions with the most garbage. The common misreading is that `-XX:InitiatingHeapOccupancyPercent=45` fixes the trigger. By default it is only the starting value for Adaptive IHOP, which learns how long marking takes. A Full GC means reclamation lost the race.
+
+**Read it like this:** Read the main path left to right. Arrows looping back above it return to the young-only phase. Purple is the Cleanup decision, grey is abandoned marking, and red is the Full GC fallback.
+
+**Sources:** [HotSpot GC Tuning Guide 25 — Garbage-First (G1) Garbage Collector](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html) · [HotSpot GC Tuning Guide 25 — Garbage-First Garbage Collector Tuning](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-garbage-collector-tuning.html) · [g1Policy.cpp record_full_collection_end (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1Policy.cpp)
+
+## How generational ZGC collects
+
+<Diagram id="jvm-zgc-cycle" title={'How generational ZGC collects'} height={430} />
+
+ZGC does marking and relocation concurrently and stops application threads only for short pauses, whose length doesn't depend on heap size. Generational ZGC became ZGC's default mode in JDK 23, and since JDK 24 it is the only mode. A minor collection covers the young generation only. A major collection starts both marks in one pause, then collects the young generation, which feeds old-gen roots to the old collection. Object moves are fixed lazily: load barriers strip the color bits and repair stale pointers when the application reads them, and store barriers do the marking and track old-to-young pointers. The common mistake is thinking low pauses mean no tuning. ZGC needs `-Xmx` headroom, or threads hit an Allocation Stall.
+
+**Read it like this:** The green main path is one young collection. The old lane runs only in a major collection. Red boxes are the stop-the-world pauses, green boxes run concurrently, and dashed blue arrows are barrier work done by application threads.
+
+**Sources:** [JEP 439: Generational ZGC](https://openjdk.org/jeps/439) · [JEP 474: ZGC: Generational Mode by Default](https://openjdk.org/jeps/474) · [JEP 490: ZGC: Remove the Non-Generational Mode](https://openjdk.org/jeps/490) · [HotSpot GC Tuning Guide 25 — The Z Garbage Collector](https://docs.oracle.com/en/java/javase/25/gctuning/z-garbage-collector1.html) · [zGeneration.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zGeneration.cpp) · [zDriver.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zDriver.cpp) · [zPageAllocator.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zPageAllocator.cpp)
+
+## How tiered compilation moves a method between tiers
+
+<Diagram id="jvm-jit-tiers" title={'How tiered compilation moves a method between tiers'} height={244} />
+
+HotSpot starts every method in the interpreter (tier 0). Hot methods are compiled by C1 with full profiling (tier 3), and once the profile is mature, by C2 (tier 4). Trivial methods stop at C1 tier 1, and while the C2 queue is long, methods wait in tier 2. A hot loop inside a single long call gets an OSR compile that enters compiled code at a backward branch. The part people miss is that C2 code is speculative: when an assumption breaks, such as a branch that was never taken, an unexpected class, or a class hierarchy change, the code is deoptimized back to the interpreter, re-profiled, and usually recompiled.
+
+**Read it like this:** The main path runs left to right through tiers 0, 3 and 4, with the threshold predicates on the arrows (i = invocations, b = back-edges, each scaled by compiler load). The red box is deoptimization, and its arrow back to tier 0 restarts the cycle.
+
+**Sources:** [compilationPolicy.hpp — tier levels and threshold predicates (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compilationPolicy.hpp) · [compiler_globals.hpp — Tier3/Tier4 threshold defaults (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compiler_globals.hpp) · [deoptimization.hpp — deopt reasons and actions (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/runtime/deoptimization.hpp) · [dependencies.hpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/code/dependencies.hpp) · [HotSpot Glossary — deoptimization, OSR, uncommon trap](https://openjdk.org/groups/hotspot/docs/HotSpotGlossary.html) · [The java command (JDK 25): -XX:TieredStopAtLevel, -XX:-TieredCompilation](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)

@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "What a Spring Data JPA repository call does",
+    "output": "spring-data-repository.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "pitfall"
+        },
+        "emphasis": {
+          "label": "your call"
+        },
+        "dashed": {
+          "label": "at startup"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "svc",
+      "type": "frontend",
+      "label": "Your service",
+      "sublabel": "OrderService"
+    },
+    {
+      "id": "proxy",
+      "type": "messagebus",
+      "label": "Repository proxy",
+      "sublabel": "OrderRepository"
+    },
+    {
+      "id": "lookup",
+      "type": "backend",
+      "label": "Query lookup",
+      "sublabel": "CREATE_IF_NOT_FOUND"
+    },
+    {
+      "id": "sjr",
+      "type": "backend",
+      "label": "SimpleJpaRepository",
+      "sublabel": "CRUD implementation"
+    },
+    {
+      "id": "em",
+      "type": "backend",
+      "label": "EntityManager",
+      "sublabel": "persistence context"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Database",
+      "sublabel": "PostgreSQL"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 280,
+      "label": "At startup"
+    },
+    {
+      "from": 290,
+      "to": 450,
+      "label": "Query method"
+    },
+    {
+      "from": 460,
+      "to": 757,
+      "label": "save(order)"
+    },
+    {
+      "from": 778,
+      "to": 850,
+      "label": "Later"
+    }
+  ],
+  "messages": [
+    {
+      "id": "resolve",
+      "from": "proxy",
+      "to": "lookup",
+      "y": 175,
+      "label": "resolve a query per method",
+      "variant": "dashed",
+      "note": "@Query, then named query Order.findBy…, else derive"
+    },
+    {
+      "id": "jpql",
+      "from": "lookup",
+      "to": "proxy",
+      "y": 235,
+      "label": "JPQL, e.g. where o.status = ?1",
+      "variant": "return",
+      "note": "USE_DECLARED_QUERY and none found: bootstrap fails"
+    },
+    {
+      "id": "find",
+      "from": "svc",
+      "to": "proxy",
+      "y": 307,
+      "label": "findByStatus(PAID)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "run",
+      "from": "proxy",
+      "to": "em",
+      "y": 337,
+      "label": "create query, bind ?1",
+      "note": "Runs the query resolved at startup"
+    },
+    {
+      "id": "select",
+      "from": "em",
+      "to": "db",
+      "y": 397,
+      "label": "SQL SELECT"
+    },
+    {
+      "id": "rows",
+      "from": "em",
+      "to": "svc",
+      "y": 427,
+      "label": "List<Order>, managed",
+      "variant": "return"
+    },
+    {
+      "id": "save",
+      "from": "svc",
+      "to": "proxy",
+      "y": 482,
+      "label": "save(order)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "crud",
+      "from": "proxy",
+      "to": "sjr",
+      "y": 512,
+      "label": "CRUD method: delegate",
+      "note": "Transactional by default; reads are readOnly"
+    },
+    {
+      "id": "persist",
+      "from": "sjr",
+      "to": "em",
+      "y": 572,
+      "label": "isNew: persist(order)",
+      "note": "New if @Version wrapper is null, else if id is null"
+    },
+    {
+      "id": "merge",
+      "from": "sjr",
+      "to": "em",
+      "y": 632,
+      "label": "else: merge(order)",
+      "variant": "security",
+      "note": "Returns a managed copy with a new identity"
+    },
+    {
+      "id": "managed",
+      "from": "em",
+      "to": "sjr",
+      "y": 692,
+      "label": "managed instance",
+      "variant": "return"
+    },
+    {
+      "id": "saved",
+      "from": "sjr",
+      "to": "svc",
+      "y": 722,
+      "label": "use the returned instance",
+      "variant": "return",
+      "note": "The order you passed may stay detached"
+    },
+    {
+      "id": "flush",
+      "from": "em",
+      "to": "db",
+      "y": 802,
+      "label": "INSERT / UPDATE when synchronized",
+      "note": "On flush or commit, per the JPA contract"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "lookup",
+      "from": 170,
+      "to": 241,
+      "type": "backend"
+    },
+    {
+      "participant": "proxy",
+      "from": 302,
+      "to": 433,
+      "type": "messagebus"
+    },
+    {
+      "participant": "em",
+      "from": 332,
+      "to": 433,
+      "type": "backend"
+    },
+    {
+      "participant": "proxy",
+      "from": 477,
+      "to": 728,
+      "type": "messagebus"
+    },
+    {
+      "participant": "sjr",
+      "from": 507,
+      "to": 728,
+      "type": "backend"
+    },
+    {
+      "participant": "em",
+      "from": 567,
+      "to": 698,
+      "type": "backend"
+    },
+    {
+      "participant": "em",
+      "from": 797,
+      "to": 820,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Query lookup",
+      "items": [
+        "Default CREATE_IF_NOT_FOUND: declared query first, else derive",
+        "@Query wins over @NamedQuery and orm.xml",
+        "USE_DECLARED_QUERY with no query fails at bootstrap"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "save() pitfalls",
+      "items": [
+        "merge returns a different object: keep the return value",
+        "Assigned ids, no @Version: never new, always merge",
+        "Fix with Persistable.isNew() or a wrapper @Version"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "SQL timing",
+      "items": [
+        "persist and merge change the persistence context",
+        "Rows are written when it is synchronized: flush or commit"
+      ]
+    }
+  ]
+}

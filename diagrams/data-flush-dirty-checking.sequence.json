@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": { "title": "How Hibernate flushes: dirty checking and the ActionQueue", "output": "data-flush-dirty-checking.html", "locale": "en", "quality_profile": "showcase" },
+  "participants": [
+    { "id": "app", "type": "frontend", "label": "Service method", "sublabel": "inside one transaction" },
+    { "id": "session", "type": "backend", "label": "Session", "sublabel": "persistence context" },
+    { "id": "aq", "type": "messagebus", "label": "ActionQueue", "sublabel": "queued SQL actions" },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "via JDBC" }
+  ],
+  "segments": [
+    { "from": 150, "to": 262, "label": "Load" },
+    { "from": 272, "to": 398, "label": "Change in memory" },
+    { "from": 408, "to": 616, "label": "AUTO flush before query" },
+    { "from": 626, "to": 748, "label": "Commit" }
+  ],
+  "messages": [
+    { "id": "find", "from": "app", "to": "session", "y": 165, "label": "em.find(Order.class, 42)", "variant": "default" },
+    { "id": "sel", "from": "session", "to": "db", "y": 193, "label": "select … from orders where id=?", "variant": "default" },
+    { "id": "row", "from": "db", "to": "session", "y": 221, "label": "row", "variant": "return", "note": "Loaded state kept as a snapshot" },
+    { "id": "set", "from": "app", "to": "session", "y": 284, "label": "order.setStatus(SHIPPED)", "variant": "default", "note": "No SQL: a plain setter on a managed entity" },
+    { "id": "persist", "from": "app", "to": "session", "y": 330, "label": "em.persist(new Item(…))", "variant": "default" },
+    { "id": "sched", "from": "session", "to": "aq", "y": 358, "label": "schedule EntityInsertAction", "variant": "default", "note": "SEQUENCE id: no INSERT yet" },
+    { "id": "query", "from": "app", "to": "session", "y": 420, "label": "createQuery(\"from Item\").getResultList()", "variant": "emphasis", "note": "AUTO: the query overlaps a queued insert, so flush first" },
+    { "id": "dirty", "from": "session", "to": "aq", "y": 470, "label": "dirty-check: state vs snapshot", "variant": "emphasis", "note": "orders.status differs → schedule EntityUpdateAction" },
+    { "id": "exec", "from": "aq", "to": "db", "y": 520, "label": "insert into item …; update orders …", "variant": "default", "note": "Fixed order: orphan removals, inserts, updates, collection actions, deletes" },
+    { "id": "qsql", "from": "session", "to": "db", "y": 576, "label": "select … from item", "variant": "default" },
+    { "id": "qrows", "from": "db", "to": "session", "y": 604, "label": "rows, new item included", "variant": "return" },
+    { "id": "commit", "from": "app", "to": "session", "y": 638, "label": "transaction commit", "variant": "emphasis" },
+    { "id": "flush2", "from": "session", "to": "aq", "y": 666, "label": "flush: dirty-check again", "variant": "default", "note": "Nothing changed since: no SQL" },
+    { "id": "sqlcommit", "from": "session", "to": "db", "y": 712, "label": "COMMIT", "variant": "default" },
+    { "id": "done", "from": "db", "to": "app", "y": 740, "label": "committed", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "session", "from": 160, "to": 745, "type": "backend" },
+    { "participant": "db", "from": 188, "to": 226, "type": "database" },
+    { "participant": "aq", "from": 353, "to": 525, "type": "messagebus" },
+    { "participant": "db", "from": 515, "to": 609, "type": "database" },
+    { "participant": "aq", "from": 661, "to": 690, "type": "messagebus" },
+    { "participant": "db", "from": 707, "to": 745, "type": "database" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "When AUTO flushes", "items": [
+      "Before commit, and before a query its pending changes could affect",
+      "COMMIT mode skips the pre-query flush: queries may see stale data"
+    ] },
+    { "dot": "amber", "title": "SQL order is not call order", "items": [
+      "remove() then persist() still runs the INSERT before the DELETE",
+      "Default UPDATE sets every column but the id (@DynamicUpdate changes that)"
+    ] },
+    { "dot": "rose", "title": "Batching is off by default", "items": [
+      "hibernate.jdbc.batch_size defaults to 0: one round trip per statement",
+      "IDENTITY ids disable insert batching"
+    ] }
+  ]
+}

@@ -1,0 +1,246 @@
+---
+title: "J01 — From java -cp to main: what the JVM does at startup"
+description: Follow one java command from the shell to main, watch each class load from its JAR, and read the class file the compiler produced.
+draft: false
+sidebar: { order: 1, label: "J01 — Class path and class loading" }
+runbook:
+  track: Java
+  level: Intermediate
+  time: "45 min"
+  cost: "$0"
+  verified: "2026-12-01"
+  prerequisites: ["JDK 25 on your PATH (java -version prints 25)", "A terminal with zsh or bash"]
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+import Progress from '../../../../components/Progress.astro';
+import MyRun from '../../../../components/MyRun.astro';
+import Diagram from '../../../../components/Diagram.astro';
+
+You'll build a two-JAR program and run it with a wildcard class path. On the way you'll see that the shell, the launcher and the JVM each do part of the job. You'll also see that the JVM loads a class only when the code first needs it, and you'll read the class file `javac` wrote. Afterwards you can explain a `NoClassDefFoundError` in production from first principles instead of guessing.
+
+<Progress />
+
+## What you'll build
+
+<FileTree>
+- j01/
+  - libsrc/com/lib/Greeter.java   the library
+  - src/com/acme/Main.java   the application
+  - lib/
+    - greeter.jar
+  - app.jar
+</FileTree>
+
+<Diagram id="j01-launch" title="What java -cp 'app.jar:lib/*' com.acme.Main does" height={860} />
+
+## 1. Write two classes in two JARs
+
+<Steps>
+1. Create the library class. The static block prints when the JVM *initialises* the class, which is what you'll watch for.
+
+   ```java title="libsrc/com/lib/Greeter.java"
+   package com.lib;
+
+   public final class Greeter {
+       static { System.out.println("Greeter initialised"); }
+
+       public static String greet(String name) {
+           return "Hello, " + name;
+       }
+   }
+   ```
+
+2. Create the application. Since Java 25 (JEP 512), `main` can be a package-private method with no parameters.
+
+   ```java title="src/com/acme/Main.java"
+   package com.acme;
+
+   import com.lib.Greeter;
+
+   public class Main {
+       static { System.out.println("Main initialised"); }
+
+       static void main() {
+           System.out.println("main started");
+           System.out.println(Greeter.greet("class path"));
+       }
+   }
+   ```
+
+3. Compile each into its own JAR.
+
+   ```bash title="Terminal"
+   mkdir -p lib
+   javac -d libout libsrc/com/lib/Greeter.java && jar --create --file lib/greeter.jar -C libout .
+   javac -cp lib/greeter.jar -d out src/com/acme/Main.java && jar --create --file app.jar -C out .
+   ```
+</Steps>
+
+## 2. Run it, and let the shell get in the way first
+
+<Steps>
+1. Run it without quotes in zsh.
+
+   ```bash title="Terminal"
+   java -cp app.jar:lib/* com.acme.Main
+   ```
+
+   <MyRun date="2026-12-01">
+   ```text
+   zsh:1: no matches found: app.jar:lib/*
+   ```
+   </MyRun>
+
+   zsh tries to expand `app.jar:lib/*` as a file name pattern and finds nothing. bash passes it through unchanged. Either way, the shell should not be the one interpreting it.
+
+2. Quote the class path, so the `java` launcher gets the literal `lib/*`.
+
+   ```bash title="Terminal"
+   java -cp 'app.jar:lib/*' com.acme.Main
+   ```
+
+   <MyRun date="2026-12-01">
+   ```text
+   Main initialised
+   main started
+   Greeter initialised
+   Hello, class path
+   ```
+   </MyRun>
+
+   Look at the order: `Greeter initialised` comes **after** `main started`. Before `main` runs, the JVM hasn't touched `Greeter` at all.
+</Steps>
+
+## 3. Watch each class load
+
+<Steps>
+1. Turn on class-loading logging and keep only your own classes.
+
+   ```bash title="Terminal"
+   java -Xlog:class+load=info -cp 'app.jar:lib/*' com.acme.Main | grep -E 'com\.(acme|lib)|initialised|main started'
+   ```
+
+   <MyRun date="2026-12-01">
+   ```text
+   [0.183s][info][class,load] com.acme.Main source: file:./app.jar
+   Main initialised
+   main started
+   [0.184s][info][class,load] com.lib.Greeter source: file:./lib/greeter.jar
+   Greeter initialised
+   ```
+   </MyRun>
+
+2. Count how many JDK classes came from the shared archive instead of being parsed from scratch.
+
+   ```bash title="Terminal"
+   java -Xlog:class+load=info -cp 'app.jar:lib/*' com.acme.Main | grep -c 'shared objects file'
+   ```
+
+   <MyRun date="2026-12-01" summary="What I got on JDK 25.0.4.1">
+   ```text
+   730
+   ```
+   </MyRun>
+</Steps>
+
+What happened, in order:
+
+1. **The launcher expands the wildcard before the VM starts.** A class path entry whose last part is `*` means every `.jar` or `.JAR` file in that directory, in no guaranteed order. The program can't tell the difference from listing them by hand.
+2. **The JVM boots `java.base`** through the bootstrap class loader. With the default CDS archive, most core classes are mapped in already parsed. That's the 730.
+3. **Three built-in loaders.** Bootstrap, platform and system (application). The system loader owns the class path, and each loader asks its parent before looking itself.
+4. **The initial class is loaded, linked and initialised.** The system loader reads `com/acme/Main.class` from `app.jar`. *Verification* checks the bytecode using its `StackMapTable`. *Preparation* creates static fields with default values and runs no code. *Initialisation* runs the static initialisers in textual order, which prints `Main initialised`.
+5. **A `main` method is chosen.** `main(String[])` is preferred, otherwise `main()` with no parameters. A static one is called directly. An instance one needs a no-argument constructor, which the launcher calls first.
+6. **References are resolved lazily.** When `main` first executes `invokestatic Greeter.greet`, the JVM resolves `com.lib.Greeter`, loads it from `lib/greeter.jar` and initialises it. `invokestatic` is one of the instructions that triggers initialisation.
+7. **The program exits** once the last non-daemon thread ends, or when something calls `System.exit`.
+
+<Aside type="caution" title="Why this matters in production">
+Because loading is lazy, a JAR missing from the class path doesn't stop the application from starting. It fails much later, on the first request that touches the missing class, with `NoClassDefFoundError` caused by `ClassNotFoundException`. The module path catches the same mistake at startup.
+</Aside>
+
+## 4. Read the class file
+
+<Steps>
+1. Print the header and constant pool of `Main`.
+
+   ```bash title="Terminal"
+   javap -v -cp out com.acme.Main | head -12
+   ```
+
+   <MyRun date="2026-12-01">
+   ```text
+   Classfile ./out/com/acme/Main.class
+     Compiled from "Main.java"
+   public class com.acme.Main
+     minor version: 0
+     major version: 69
+     flags: (0x0021) ACC_PUBLIC, ACC_SUPER
+     this_class: #31                         // com/acme/Main
+     super_class: #2                         // java/lang/Object
+     interfaces: 0, fields: 0, methods: 3, attributes: 1
+   Constant pool:
+   ```
+   </MyRun>
+
+2. Find the call that triggered loading `Greeter`.
+
+   ```bash title="Terminal"
+   javap -c -cp out com.acme.Main | grep invokestatic
+   ```
+
+   <MyRun date="2026-12-01">
+   ```text
+   13: invokestatic  #23                 // Method com/lib/Greeter.greet:(Ljava/lang/String;)Ljava/lang/String;
+   ```
+   </MyRun>
+</Steps>
+
+Every class file is one `ClassFile` structure:
+
+| Part | What it holds |
+|---|---|
+| `magic`, versions | `0xCAFEBABE`, then the version. Java 25 writes major version **69**; a Java 25 JVM accepts 45 to 69. |
+| Constant pool | Every class, method and field reference, string literal and numeric constant the code uses, as numbered entries (`#23` above). |
+| Class header | Access flags, `this_class`, `super_class` and interfaces, all pointing into the constant pool. |
+| Fields and methods | Name, **descriptor** and attributes. `greet`'s descriptor `(Ljava/lang/String;)Ljava/lang/String;` encodes its parameter and return types. |
+| `Code` attribute | Per method: the bytecode, `max_stack`, `max_locals`, the exception table and the `StackMapTable` the verifier uses. |
+| Class attributes | `SourceFile`, `BootstrapMethods` for `invokedynamic`, `Record` and others. |
+
+## Class path or module path?
+
+| | Class path (`-cp`) | Module path (`-p`) |
+|---|---|---|
+| What it finds | Individual classes, searched across all JARs alike | Whole modules |
+| Missing dependency | Not detected in advance; `NoClassDefFoundError` on first use | Startup error |
+| Same package in two JARs | Allowed, which invites version clashes | Not allowed between modules a module reads |
+| Visibility | Everything lands in the unnamed module, which reads every module and exports everything | Only what a module `exports`, to modules that `requires` it |
+
+Use the class path when your dependencies aren't modular or a framework needs reflection over everything. Use the module path when you want missing dependencies to fail at startup, strong encapsulation, or a `jlink` runtime image.
+
+## Prove it
+
+- Delete `lib/greeter.jar` and run step 2 again. `Main initialised` and `main started` still print before the failure. That's lazy loading.
+- Change `Greeter.greet` to `Greeter.GREETING`, a `static final String` constant, and print it. `Greeter` is no longer even loaded (check the class-loading log): `javac` copied the compile-time constant into `Main`, so nothing at run time refers to `Greeter`.
+
+## Done when
+
+- [ ] You can name the job of the shell, the launcher and the JVM in one `java -cp` command.
+- [ ] Your class-loading log shows `Greeter` loaded after `main started`.
+- [ ] You can point at major version 69, the constant pool and an `invokestatic` in `javap` output.
+- [ ] You can explain why a missing JAR fails on first use, not at startup.
+
+## Sources
+
+- [The java command, standard options (class path wildcards)](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#standard-options-for-java) and [Application Class Data Sharing](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#application-class-data-sharing), JDK 25
+- [`ClassLoader`: built-in class loaders and delegation](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ClassLoader.html), JDK 25 API
+- JVMS 25: [§4.1 The ClassFile structure](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.1), [§4.3.3 Method descriptors](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.3.3), [§4.7.3 Code](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.7.3), [§4.10 Verification](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.10), [§5.2 Startup](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.2), [§5.3 Loading](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.3), [§5.4 Linking](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.4), [§5.5 Initialization](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.5)
+- JLS 25: [§12.4.2 Initialization procedure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.2), [§12.8 Program exit](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.8), [§13.1 constant variable references](https://docs.oracle.com/javase/specs/jls/se25/html/jls-13.html#jls-13.1)
+- [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512)
+- [The State of the Module System](https://openjdk.org/projects/jigsaw/spec/sotms/)
+- Diagram made with [Archify](https://github.com/tt-a1i/archify)
+
+## What I'd do differently
+
+{/* TODO(Marek): one or two real lessons from your own run. */}
+- Quote every class path that contains `*`; the zsh error looks like a Java problem but isn't.
+
+Next: **J02 — the language rules that interviews and production both catch you on** (coming soon)

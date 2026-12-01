@@ -1,0 +1,173 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Tiered compilation: a method's life in HotSpot (JDK 25)",
+    "output": "jvm-jit-tiers.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Interpreter"
+        },
+        "active": {
+          "label": "C1 tier"
+        },
+        "waiting": {
+          "label": "Holding tier"
+        },
+        "success": {
+          "label": "Final compiled code"
+        },
+        "failure": {
+          "label": "Assumption broken"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "t0",
+    "t3",
+    "t4"
+  ],
+  "states": [
+    {
+      "id": "t0",
+      "type": "start",
+      "label": "Tier 0: interpreter",
+      "sublabel": "counts calls and back-edges",
+      "tag": "level 0",
+      "step": "0"
+    },
+    {
+      "id": "t3",
+      "type": "active",
+      "label": "Tier 3: C1 + full profile",
+      "sublabel": "fills the MethodData (MDO)",
+      "tag": "level 3",
+      "step": "3"
+    },
+    {
+      "id": "t4",
+      "type": "success",
+      "label": "Tier 4: C2",
+      "sublabel": "profile-guided, speculative",
+      "tag": "level 4",
+      "step": "4"
+    },
+    {
+      "id": "t2",
+      "type": "waiting",
+      "label": "Tier 2: C1 + counters",
+      "sublabel": "about 30% faster than tier 3",
+      "tag": "level 2"
+    },
+    {
+      "id": "t1",
+      "type": "success",
+      "label": "Tier 1: C1, no profile",
+      "sublabel": "trivial method: C2 can't do better",
+      "tag": "level 1"
+    },
+    {
+      "id": "osr",
+      "type": "success",
+      "label": "OSR nmethod",
+      "sublabel": "running loop jumps to compiled code",
+      "tag": "entry at a backward branch"
+    },
+    {
+      "id": "deopt",
+      "type": "failure",
+      "label": "Deoptimized",
+      "sublabel": "compiled frame becomes interpreter frame",
+      "tag": "made not entrant"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t0-t3",
+      "from": "t0",
+      "to": "t3",
+      "label": "i > 200",
+      "note": "or i > 100 and i + b > 2000",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t3-t4",
+      "from": "t3",
+      "to": "t4",
+      "label": "i > 5000",
+      "note": "or i > 600 and i + b > 15000, from MDO",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t0-t2",
+      "from": "t0",
+      "to": "t2",
+      "label": "C2 queue long"
+    },
+    {
+      "id": "t2-t3",
+      "from": "t2",
+      "to": "t3",
+      "label": "C2 load drops"
+    },
+    {
+      "id": "t3-t1",
+      "from": "t3",
+      "to": "t1",
+      "label": "trivial method"
+    },
+    {
+      "id": "t0-osr",
+      "from": "t0",
+      "to": "osr",
+      "label": "hot loop",
+      "note": "b > 60000 (C1) or 40000 (C2)"
+    },
+    {
+      "id": "t4-deopt",
+      "from": "t4",
+      "to": "deopt",
+      "label": "uncommon trap",
+      "note": "untaken branch, unexpected class or null",
+      "variant": "security"
+    },
+    {
+      "id": "deopt-t0",
+      "from": "deopt",
+      "to": "t0",
+      "label": "reprofile",
+      "note": "usually recompiled later"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Thresholds",
+      "items": [
+        "i = invocations, b = back-edges; every threshold is multiplied by a scale s that grows with compile-queue length",
+        "-XX:TieredStopAtLevel=1 stops at C1; -XX:-TieredCompilation turns tiering off"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why tier 3 is short",
+      "items": [
+        "Profiling code is slower: tier 2 runs about 30% faster than tier 3",
+        "So HotSpot parks in tier 2 while the C2 queue is long"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Deoptimization",
+      "items": [
+        "C2 compiles the common case and leaves an uncommon trap for the rest",
+        "Class loading that breaks a dependency (e.g. a single implementor) also discards the code",
+        "Discarded code is made not entrant and is typically recompiled with the new profile"
+      ]
+    }
+  ]
+}

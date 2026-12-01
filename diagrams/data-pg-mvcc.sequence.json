@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "PostgreSQL 18 MVCC: row versions and snapshots",
+    "output": "data-pg-mvcc.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "error"
+        },
+        "dashed": {
+          "label": "background process"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "s1",
+      "type": "frontend",
+      "label": "Session 1",
+      "sublabel": "reader, then writer"
+    },
+    {
+      "id": "heap",
+      "type": "database",
+      "label": "accounts table",
+      "sublabel": "row versions"
+    },
+    {
+      "id": "s2",
+      "type": "frontend",
+      "label": "Session 2",
+      "sublabel": "concurrent writer"
+    },
+    {
+      "id": "vac",
+      "type": "backend",
+      "label": "VACUUM",
+      "sublabel": "autovacuum worker"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 330,
+      "label": "READ COMMITTED: snapshot per statement"
+    },
+    {
+      "from": 340,
+      "to": 590,
+      "label": "REPEATABLE READ: snapshot per transaction"
+    },
+    {
+      "from": 600,
+      "to": 680,
+      "label": "Cleanup"
+    }
+  ],
+  "messages": [
+    {
+      "id": "rc1",
+      "from": "s1",
+      "to": "heap",
+      "y": 165,
+      "label": "BEGIN; select balance where id=1",
+      "variant": "default"
+    },
+    {
+      "id": "rc1r",
+      "from": "heap",
+      "to": "s1",
+      "y": 193,
+      "label": "v1: balance 100",
+      "variant": "return",
+      "note": "v1.xmin = inserting xid, xmax = 0"
+    },
+    {
+      "id": "rcw",
+      "from": "s2",
+      "to": "heap",
+      "y": 239,
+      "label": "update balance=150; COMMIT",
+      "variant": "emphasis",
+      "note": "Writes new version v2; v1 stays on disk"
+    },
+    {
+      "id": "rc2",
+      "from": "s1",
+      "to": "heap",
+      "y": 285,
+      "label": "same select again",
+      "variant": "default"
+    },
+    {
+      "id": "rc2r",
+      "from": "heap",
+      "to": "s1",
+      "y": 313,
+      "label": "v2: balance 150",
+      "variant": "return"
+    },
+    {
+      "id": "rr1",
+      "from": "s1",
+      "to": "heap",
+      "y": 360,
+      "label": "BEGIN ISOLATION LEVEL REPEATABLE READ; select",
+      "variant": "default"
+    },
+    {
+      "id": "rr1r",
+      "from": "heap",
+      "to": "s1",
+      "y": 388,
+      "label": "v2: balance 150",
+      "variant": "return",
+      "note": "Snapshot taken at the first statement"
+    },
+    {
+      "id": "rrw",
+      "from": "s2",
+      "to": "heap",
+      "y": 426,
+      "label": "update balance=200; COMMIT",
+      "variant": "emphasis",
+      "note": "New version v3"
+    },
+    {
+      "id": "rr2",
+      "from": "s1",
+      "to": "heap",
+      "y": 472,
+      "label": "same select again",
+      "variant": "default"
+    },
+    {
+      "id": "rr2r",
+      "from": "heap",
+      "to": "s1",
+      "y": 500,
+      "label": "still v2: balance 150",
+      "variant": "return"
+    },
+    {
+      "id": "rrupd",
+      "from": "s1",
+      "to": "heap",
+      "y": 528,
+      "label": "update \u2026 where id=1",
+      "variant": "default"
+    },
+    {
+      "id": "rrerr",
+      "from": "heap",
+      "to": "s1",
+      "y": 556,
+      "label": "ERROR 40001: could not serialize access due to concurrent update",
+      "variant": "security",
+      "note": "Roll back and retry the whole transaction"
+    },
+    {
+      "id": "vacuum",
+      "from": "vac",
+      "to": "heap",
+      "y": 616,
+      "label": "remove dead v1 and v2",
+      "variant": "dashed",
+      "note": "Only once no snapshot can still see them"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "s1",
+      "from": 160,
+      "to": 318,
+      "type": "frontend"
+    },
+    {
+      "participant": "s2",
+      "from": 234,
+      "to": 250,
+      "type": "frontend"
+    },
+    {
+      "participant": "s1",
+      "from": 347,
+      "to": 561,
+      "type": "frontend"
+    },
+    {
+      "participant": "s2",
+      "from": 421,
+      "to": 437,
+      "type": "frontend"
+    },
+    {
+      "participant": "vac",
+      "from": 611,
+      "to": 627,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Row versions",
+      "items": [
+        "Every UPDATE writes a new version; xmin is its inserting xid",
+        "Readers never block writers and writers never block readers"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Isolation levels",
+      "items": [
+        "READ COMMITTED (default): two selects can return different data",
+        "REPEATABLE READ: stable view, but updaters must retry on 40001"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Cleanup cost",
+      "items": [
+        "Dead versions stay until VACUUM; plain VACUUM keeps the file size",
+        "A long-open transaction keeps old versions alive"
+      ]
+    }
+  ]
+}

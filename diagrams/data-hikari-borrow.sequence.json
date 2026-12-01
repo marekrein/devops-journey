@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "HikariCP getConnection(): borrow, wait, return, retire",
+    "output": "data-hikari-borrow.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "failure"
+        },
+        "dashed": {
+          "label": "background housekeeping"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "Caller thread",
+      "sublabel": "DataSource user"
+    },
+    {
+      "id": "pool",
+      "type": "backend",
+      "label": "HikariPool",
+      "sublabel": "getConnection()"
+    },
+    {
+      "id": "bag",
+      "type": "messagebus",
+      "label": "ConcurrentBag",
+      "sublabel": "idle entries + handoff"
+    },
+    {
+      "id": "adder",
+      "type": "backend",
+      "label": "PoolEntryCreator",
+      "sublabel": "add-connection executor"
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "physical connections"
+    },
+    {
+      "id": "hk",
+      "type": "backend",
+      "label": "Housekeeper",
+      "sublabel": "scheduled executor"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 375,
+      "label": "Idle connection available"
+    },
+    {
+      "from": 380,
+      "to": 670,
+      "label": "None idle: wait up to connectionTimeout"
+    },
+    {
+      "from": 676,
+      "to": 796,
+      "label": "close() returns it"
+    },
+    {
+      "from": 802,
+      "to": 890,
+      "label": "maxLifetime"
+    }
+  ],
+  "messages": [
+    {
+      "id": "get",
+      "from": "app",
+      "to": "pool",
+      "y": 165,
+      "label": "dataSource.getConnection()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "borrow",
+      "from": "pool",
+      "to": "bag",
+      "y": 193,
+      "label": "borrow(connectionTimeout)",
+      "variant": "default",
+      "note": "Thread-local list, then shared list; CAS to IN_USE"
+    },
+    {
+      "id": "entry",
+      "from": "bag",
+      "to": "pool",
+      "y": 250,
+      "label": "PoolEntry",
+      "variant": "return"
+    },
+    {
+      "id": "alive",
+      "from": "pool",
+      "to": "pg",
+      "y": 278,
+      "label": "isValid() if unused > 500 ms",
+      "variant": "default",
+      "note": "Dead or evicted: close it and borrow again"
+    },
+    {
+      "id": "aliveok",
+      "from": "pg",
+      "to": "pool",
+      "y": 334,
+      "label": "valid",
+      "variant": "return"
+    },
+    {
+      "id": "proxy",
+      "from": "pool",
+      "to": "app",
+      "y": 362,
+      "label": "ProxyConnection",
+      "variant": "return"
+    },
+    {
+      "id": "get2",
+      "from": "app",
+      "to": "pool",
+      "y": 392,
+      "label": "getConnection()",
+      "variant": "default"
+    },
+    {
+      "id": "borrow2",
+      "from": "pool",
+      "to": "bag",
+      "y": 420,
+      "label": "borrow(): no idle entry",
+      "variant": "default"
+    },
+    {
+      "id": "add",
+      "from": "bag",
+      "to": "adder",
+      "y": 448,
+      "label": "addBagItem(waiting)",
+      "variant": "default",
+      "note": "Grows only while total < maximumPoolSize (10)"
+    },
+    {
+      "id": "open",
+      "from": "adder",
+      "to": "pg",
+      "y": 505,
+      "label": "open physical connection",
+      "variant": "default"
+    },
+    {
+      "id": "opened",
+      "from": "pg",
+      "to": "adder",
+      "y": 533,
+      "label": "connected",
+      "variant": "return"
+    },
+    {
+      "id": "handoff",
+      "from": "adder",
+      "to": "bag",
+      "y": 561,
+      "label": "add(entry) \u2192 handoff to a waiter",
+      "variant": "default"
+    },
+    {
+      "id": "waiterentry",
+      "from": "bag",
+      "to": "pool",
+      "y": 589,
+      "label": "PoolEntry, or null on timeout",
+      "variant": "return"
+    },
+    {
+      "id": "timeout",
+      "from": "pool",
+      "to": "app",
+      "y": 617,
+      "label": "SQLTransientConnectionException",
+      "variant": "security",
+      "note": "Only if no entry arrived within connectionTimeout (default 30 s)"
+    },
+    {
+      "id": "close",
+      "from": "app",
+      "to": "pool",
+      "y": 690,
+      "label": "connection.close()",
+      "variant": "emphasis",
+      "note": "Rolls back uncommitted work, resets changed state"
+    },
+    {
+      "id": "requite",
+      "from": "pool",
+      "to": "bag",
+      "y": 746,
+      "label": "requite(entry)",
+      "variant": "default",
+      "note": "Straight to a waiting thread, else back to idle"
+    },
+    {
+      "id": "eol",
+      "from": "hk",
+      "to": "bag",
+      "y": 816,
+      "label": "MaxLifetimeTask: soft-evict entry",
+      "variant": "dashed",
+      "note": "At maxLifetime (30 min) minus up to 25%; in use: closed on return"
+    },
+    {
+      "id": "replace",
+      "from": "hk",
+      "to": "adder",
+      "y": 872,
+      "label": "addBagItem(): replace it",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "pool",
+      "from": 160,
+      "to": 367,
+      "type": "backend"
+    },
+    {
+      "participant": "pool",
+      "from": 387,
+      "to": 622,
+      "type": "backend"
+    },
+    {
+      "participant": "adder",
+      "from": 443,
+      "to": 566,
+      "type": "backend"
+    },
+    {
+      "participant": "pool",
+      "from": 685,
+      "to": 751,
+      "type": "backend"
+    },
+    {
+      "participant": "hk",
+      "from": 811,
+      "to": 877,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Fast path",
+      "items": [
+        "A thread usually gets back the connection it last returned",
+        "No validation if the connection was used in the last 500 ms"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pool exhausted",
+      "items": [
+        "Waiters block for connectionTimeout, then get SQLTransientConnectionException",
+        "The message shows total, active, idle and waiting counts"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Lifetime",
+      "items": [
+        "Set maxLifetime a few seconds below any DB or network limit",
+        "An in-use connection is never retired until close()"
+      ]
+    }
+  ]
+}

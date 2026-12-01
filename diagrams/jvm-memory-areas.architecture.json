@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "JVM run-time data areas: per thread vs shared (HotSpot, JDK 25)",
+    "output": "jvm-memory-areas.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Per thread (JVMS 2.5)"
+        },
+        "database": {
+          "label": "Shared by all threads (JVMS 2.5)"
+        },
+        "cloud": {
+          "label": "HotSpot native memory"
+        },
+        "external": {
+          "label": "Executing thread"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "thread",
+      "type": "external",
+      "label": "Java thread",
+      "sublabel": "one of N"
+    },
+    {
+      "id": "pc",
+      "type": "frontend",
+      "label": "pc register",
+      "sublabel": "current bytecode address",
+      "tag": "undefined in native code"
+    },
+    {
+      "id": "stack",
+      "type": "frontend",
+      "label": "JVM stack",
+      "sublabel": "frames: locals + operand stack",
+      "tag": "-Xss"
+    },
+    {
+      "id": "nstack",
+      "type": "frontend",
+      "label": "Native method stack",
+      "sublabel": "C stack for native methods"
+    },
+    {
+      "id": "heap",
+      "type": "database",
+      "label": "Heap",
+      "sublabel": "all instances and arrays, GC-managed",
+      "tag": "-Xmx"
+    },
+    {
+      "id": "method",
+      "type": "database",
+      "label": "Method area",
+      "sublabel": "per-class fields, methods, code"
+    },
+    {
+      "id": "rcp",
+      "type": "database",
+      "label": "Run-time constant pool",
+      "sublabel": "one per class, symbolic refs"
+    },
+    {
+      "id": "meta",
+      "type": "cloud",
+      "label": "Metaspace",
+      "sublabel": "class metadata, native memory",
+      "tag": "-XX:MaxMetaspaceSize"
+    },
+    {
+      "id": "code",
+      "type": "cloud",
+      "label": "Code cache",
+      "sublabel": "JIT-compiled code, 3 segments",
+      "tag": "-XX:ReservedCodeCacheSize"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Per thread: created and destroyed with the thread",
+      "wraps": [
+        "pc",
+        "stack",
+        "nstack"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Shared: created at JVM start-up",
+      "wraps": [
+        "heap",
+        "method",
+        "rcp",
+        "meta",
+        "code"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "t-pc",
+      "from": "thread",
+      "to": "pc",
+      "label": "owns one"
+    },
+    {
+      "id": "t-stack",
+      "from": "thread",
+      "to": "stack",
+      "label": "push frame per call",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-nstack",
+      "from": "thread",
+      "to": "nstack",
+      "label": "native calls"
+    },
+    {
+      "id": "stack-heap",
+      "from": "stack",
+      "to": "heap",
+      "label": "references objects",
+      "variant": "emphasis"
+    },
+    {
+      "id": "stack-rcp",
+      "from": "stack",
+      "to": "rcp",
+      "label": "dynamic linking"
+    },
+    {
+      "id": "method-rcp",
+      "from": "method",
+      "to": "rcp",
+      "label": "allocated from"
+    },
+    {
+      "id": "method-meta",
+      "from": "method",
+      "to": "meta",
+      "label": "HotSpot stores in",
+      "variant": "dashed"
+    },
+    {
+      "id": "method-code",
+      "from": "method",
+      "to": "code",
+      "label": "JIT output",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Per thread",
+      "items": [
+        "Too deep a stack throws StackOverflowError",
+        "-Xss sets thread stack size: 1024 KB on Linux/x64, 2048 KB on macOS/AArch64"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Shared",
+      "items": [
+        "Since JDK 8, class statics and interned Strings live in the heap, not in metadata",
+        "Heap and method area throw OutOfMemoryError when they can't grow"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "HotSpot native memory",
+      "items": [
+        "Metaspace has no size limit by default: cap it with -XX:MaxMetaspaceSize",
+        "Code cache: 240 MB reserved by default, split into non-method, profiled and non-profiled code"
+      ]
+    }
+  ]
+}

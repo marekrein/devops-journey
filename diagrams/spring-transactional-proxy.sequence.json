@@ -1,0 +1,289 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "What happens when you call a @Transactional method",
+    "output": "spring-transactional-proxy.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "rollback / pitfall"
+        },
+        "emphasis": {
+          "label": "main call"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "caller",
+      "type": "frontend",
+      "label": "Caller",
+      "sublabel": "OrderController"
+    },
+    {
+      "id": "proxy",
+      "type": "messagebus",
+      "label": "AOP proxy",
+      "sublabel": "injected as OrderService"
+    },
+    {
+      "id": "ti",
+      "type": "messagebus",
+      "label": "TxInterceptor",
+      "sublabel": "TransactionInterceptor"
+    },
+    {
+      "id": "tm",
+      "type": "backend",
+      "label": "Tx manager",
+      "sublabel": "JpaTransactionManager"
+    },
+    {
+      "id": "target",
+      "type": "backend",
+      "label": "OrderService",
+      "sublabel": "your real object"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Database",
+      "sublabel": "PostgreSQL"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 285,
+      "label": "Intercept"
+    },
+    {
+      "from": 295,
+      "to": 430,
+      "label": "Begin"
+    },
+    {
+      "from": 440,
+      "to": 620,
+      "label": "Your method"
+    },
+    {
+      "from": 630,
+      "to": 760,
+      "label": "Commit"
+    },
+    {
+      "from": 770,
+      "to": 920,
+      "label": "Or: it throws"
+    }
+  ],
+  "messages": [
+    {
+      "id": "call",
+      "from": "caller",
+      "to": "proxy",
+      "y": 175,
+      "label": "placeOrder(cmd)",
+      "variant": "emphasis",
+      "note": "The caller holds the proxy, not your object"
+    },
+    {
+      "id": "inv",
+      "from": "proxy",
+      "to": "ti",
+      "y": 235,
+      "label": "invoke(invocation)",
+      "variant": "emphasis",
+      "note": "Reads the @Transactional attributes"
+    },
+    {
+      "id": "gt",
+      "from": "ti",
+      "to": "tm",
+      "y": 307,
+      "label": "getTransaction(definition)",
+      "variant": "emphasis",
+      "note": "Propagation: REQUIRED joins or starts; REQUIRES_NEW suspends"
+    },
+    {
+      "id": "begin",
+      "from": "tm",
+      "to": "db",
+      "y": 367,
+      "label": "start physical transaction"
+    },
+    {
+      "id": "status",
+      "from": "tm",
+      "to": "ti",
+      "y": 397,
+      "label": "TransactionStatus",
+      "variant": "return",
+      "note": "Bound to the current thread"
+    },
+    {
+      "id": "proceed",
+      "from": "ti",
+      "to": "target",
+      "y": 457,
+      "label": "proceed(): placeOrder(cmd)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "sql",
+      "from": "target",
+      "to": "db",
+      "y": 487,
+      "label": "INSERT / UPDATE",
+      "note": "Same thread, same transaction"
+    },
+    {
+      "id": "self",
+      "from": "target",
+      "to": "db",
+      "y": 547,
+      "label": "this.audit(): no proxy",
+      "variant": "security",
+      "note": "Self-call skips the proxy: its own @Transactional is ignored"
+    },
+    {
+      "id": "ok",
+      "from": "target",
+      "to": "ti",
+      "y": 652,
+      "label": "returns normally",
+      "variant": "return"
+    },
+    {
+      "id": "commit",
+      "from": "ti",
+      "to": "tm",
+      "y": 682,
+      "label": "commit(status)",
+      "note": "Inner scope set rollback-only? Commit throws"
+    },
+    {
+      "id": "dbc",
+      "from": "tm",
+      "to": "db",
+      "y": 742,
+      "label": "COMMIT"
+    },
+    {
+      "id": "boom",
+      "from": "target",
+      "to": "ti",
+      "y": 792,
+      "label": "throws RuntimeException or Error",
+      "variant": "security",
+      "note": "Checked exception: commits unless rollbackFor"
+    },
+    {
+      "id": "rb",
+      "from": "ti",
+      "to": "tm",
+      "y": 852,
+      "label": "rollback(status)",
+      "variant": "security"
+    },
+    {
+      "id": "dbr",
+      "from": "tm",
+      "to": "db",
+      "y": 882,
+      "label": "ROLLBACK",
+      "variant": "security"
+    },
+    {
+      "id": "back",
+      "from": "ti",
+      "to": "caller",
+      "y": 912,
+      "label": "result, or the exception rethrown",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "proxy",
+      "from": 170,
+      "to": 918,
+      "type": "messagebus"
+    },
+    {
+      "participant": "ti",
+      "from": 230,
+      "to": 918,
+      "type": "messagebus"
+    },
+    {
+      "participant": "tm",
+      "from": 302,
+      "to": 403,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 362,
+      "to": 373,
+      "type": "database"
+    },
+    {
+      "participant": "target",
+      "from": 452,
+      "to": 658,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 482,
+      "to": 600,
+      "type": "database"
+    },
+    {
+      "participant": "tm",
+      "from": 677,
+      "to": 748,
+      "type": "backend"
+    },
+    {
+      "participant": "tm",
+      "from": 847,
+      "to": 888,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Self-invocation",
+      "items": [
+        "Only calls coming in through the proxy are intercepted",
+        "this.other() never starts or joins a new transaction",
+        "Fix: call through another bean, or use AspectJ mode"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Rollback rules",
+      "items": [
+        "Default: roll back on RuntimeException and Error only",
+        "Checked exceptions commit; add rollbackFor to change that"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Propagation",
+      "items": [
+        "REQUIRED: inner scopes share one physical transaction",
+        "Inner rollback-only makes the outer commit throw UnexpectedRollbackException",
+        "REQUIRES_NEW takes a second connection: size the pool for it"
+      ]
+    }
+  ]
+}

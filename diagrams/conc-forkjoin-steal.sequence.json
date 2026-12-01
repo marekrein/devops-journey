@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "ForkJoinPool work stealing: fork, steal, join",
+    "output": "conc-forkjoin-steal.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "own deque: push or pop at top (LIFO)"
+        },
+        "emphasis": {
+          "label": "key step"
+        },
+        "dashed": {
+          "label": "steal: poll at base (FIFO)"
+        },
+        "return": {
+          "label": "result"
+        },
+        "security": {
+          "label": "fallback: compensate, then block"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "non-pool thread"
+    },
+    {
+      "id": "subq",
+      "type": "messagebus",
+      "label": "ForkJoinPool",
+      "sublabel": "submission queues"
+    },
+    {
+      "id": "w1",
+      "type": "backend",
+      "label": "Worker 1",
+      "sublabel": "ForkJoinWorkerThread"
+    },
+    {
+      "id": "dq1",
+      "type": "database",
+      "label": "Worker 1 deque",
+      "sublabel": "base ... top"
+    },
+    {
+      "id": "w2",
+      "type": "backend",
+      "label": "Worker 2",
+      "sublabel": "idle, scanning"
+    },
+    {
+      "id": "dq2",
+      "type": "database",
+      "label": "Worker 2 deque",
+      "sublabel": "base ... top"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 275,
+      "label": "Submit"
+    },
+    {
+      "from": 285,
+      "to": 385,
+      "label": "Fork"
+    },
+    {
+      "from": 395,
+      "to": 505,
+      "label": "Steal"
+    },
+    {
+      "from": 515,
+      "to": 785,
+      "label": "Join"
+    }
+  ],
+  "messages": [
+    {
+      "id": "invoke",
+      "from": "client",
+      "to": "subq",
+      "y": 175,
+      "label": "pool.invoke(root)",
+      "variant": "emphasis",
+      "note": "External tasks go to a submission queue, not a worker deque"
+    },
+    {
+      "id": "take",
+      "from": "w1",
+      "to": "subq",
+      "y": 245,
+      "label": "scan: take root from a submission queue",
+      "variant": "dashed"
+    },
+    {
+      "id": "forkA",
+      "from": "w1",
+      "to": "dq1",
+      "y": 305,
+      "label": "a.fork(): push at top",
+      "variant": "default",
+      "note": "Root splits; both halves go to its own deque"
+    },
+    {
+      "id": "forkB",
+      "from": "w1",
+      "to": "dq1",
+      "y": 360,
+      "label": "b.fork(): push at top",
+      "variant": "default"
+    },
+    {
+      "id": "steal",
+      "from": "w2",
+      "to": "dq1",
+      "y": 415,
+      "label": "poll at base: steals a",
+      "variant": "dashed",
+      "note": "Oldest task first; a CAS on the slot settles races"
+    },
+    {
+      "id": "run_a",
+      "from": "w2",
+      "to": "dq2",
+      "y": 475,
+      "label": "a.compute() forks its subtasks here",
+      "variant": "default"
+    },
+    {
+      "id": "joinB",
+      "from": "w1",
+      "to": "dq1",
+      "y": 540,
+      "label": "b.join(): pop at top, run b itself",
+      "variant": "emphasis",
+      "note": "Join innermost-first: a.fork(); b.fork(); b.join(); a.join()"
+    },
+    {
+      "id": "joinA",
+      "from": "w1",
+      "to": "dq2",
+      "y": 610,
+      "label": "a.join(): a was stolen, helpJoin",
+      "variant": "dashed",
+      "note": "Finds the stealer and steals back a's subtasks"
+    },
+    {
+      "id": "comp",
+      "from": "w1",
+      "to": "subq",
+      "y": 665,
+      "label": "nothing to help: tryCompensate",
+      "variant": "security",
+      "note": "Wake or create a spare worker, then block"
+    },
+    {
+      "id": "done_a",
+      "from": "w2",
+      "to": "w1",
+      "y": 720,
+      "label": "a completes: joiner resumes",
+      "variant": "return"
+    },
+    {
+      "id": "result",
+      "from": "w1",
+      "to": "client",
+      "y": 765,
+      "label": "root result",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "client",
+      "from": 170,
+      "to": 771,
+      "type": "external"
+    },
+    {
+      "participant": "w1",
+      "from": 240,
+      "to": 771,
+      "type": "backend"
+    },
+    {
+      "participant": "w2",
+      "from": 410,
+      "to": 726,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two ends of one deque",
+      "items": [
+        "Owner pushes and pops at top: LIFO",
+        "Thieves poll at base: FIFO, oldest task first",
+        "asyncMode=true makes the owner FIFO too (virtual-thread scheduler)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "join() is not a plain wait",
+      "items": [
+        "First tries to run the task itself if it is still local",
+        "Else helps the thief by stealing back related subtasks"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Blocking I/O in a task is not compensated; use ManagedBlocker",
+        "Common pool allows at most 256 spare threads by default"
+      ]
+    }
+  ]
+}

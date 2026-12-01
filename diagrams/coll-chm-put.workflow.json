@@ -1,0 +1,267 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How ConcurrentHashMap.putVal works (JDK 25)",
+    "output": "coll-chm-put.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Caller"
+        },
+        "backend": {
+          "label": "Step"
+        },
+        "messagebus": {
+          "label": "Decision"
+        },
+        "database": {
+          "label": "Lock-free write"
+        },
+        "security": {
+          "label": "Bin lock"
+        },
+        "frontend": {
+          "label": "Resize"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "grow",
+      "label": "Resize",
+      "variant": "exception"
+    },
+    {
+      "id": "fast",
+      "label": "Lock-free path"
+    },
+    {
+      "id": "locked",
+      "label": "Occupied bin"
+    },
+    {
+      "id": "help",
+      "label": "Treeify / help"
+    }
+  ],
+  "mainPath": [
+    "put",
+    "init",
+    "empty",
+    "cas",
+    "count"
+  ],
+  "nodes": [
+    {
+      "id": "transfer",
+      "lane": "grow",
+      "col": 4,
+      "type": "frontend",
+      "label": "transfer()",
+      "sublabel": "copy bins into nextTable (2n)",
+      "tag": "moved bins become ForwardingNodes"
+    },
+    {
+      "id": "put",
+      "lane": "fast",
+      "col": 0,
+      "type": "external",
+      "label": "putVal(key, value)",
+      "sublabel": "hash = spread(h)",
+      "tag": "null key or value → NPE"
+    },
+    {
+      "id": "init",
+      "lane": "fast",
+      "col": 1,
+      "type": "messagebus",
+      "label": "table == null?",
+      "sublabel": "yes: initTable(), CAS sizeCtl to -1"
+    },
+    {
+      "id": "empty",
+      "lane": "fast",
+      "col": 2,
+      "type": "messagebus",
+      "label": "tabAt(tab, i) == null?",
+      "sublabel": "i = (n - 1) & hash, volatile read"
+    },
+    {
+      "id": "cas",
+      "lane": "fast",
+      "col": 3,
+      "type": "database",
+      "label": "casTabAt(null → Node)",
+      "sublabel": "no lock for an empty bin",
+      "tag": "CAS lost → loop again"
+    },
+    {
+      "id": "count",
+      "lane": "fast",
+      "col": 4,
+      "type": "messagebus",
+      "label": "addCount: size ≥ sizeCtl?",
+      "sublabel": "sizeCtl = n - n/4 (0.75 n)",
+      "tag": "no: return null"
+    },
+    {
+      "id": "moved",
+      "lane": "locked",
+      "col": 2,
+      "type": "messagebus",
+      "label": "f.hash == MOVED?",
+      "sublabel": "head is a ForwardingNode"
+    },
+    {
+      "id": "lock",
+      "lane": "locked",
+      "col": 3,
+      "type": "security",
+      "label": "synchronized (f)",
+      "sublabel": "lock the bin's head node",
+      "tag": "recheck tabAt(tab, i) == f"
+    },
+    {
+      "id": "binop",
+      "lane": "locked",
+      "col": 4,
+      "type": "backend",
+      "label": "list or TreeBin",
+      "sublabel": "replace value, or append node",
+      "tag": "replaced: return old, no addCount"
+    },
+    {
+      "id": "treeify",
+      "lane": "locked",
+      "col": 5,
+      "type": "messagebus",
+      "label": "binCount ≥ 8?",
+      "sublabel": "TREEIFY_THRESHOLD = 8"
+    },
+    {
+      "id": "help",
+      "lane": "help",
+      "col": 2,
+      "type": "frontend",
+      "label": "helpTransfer(tab, f)",
+      "sublabel": "this thread copies bins too",
+      "tag": "then retry on nextTable"
+    },
+    {
+      "id": "small",
+      "lane": "help",
+      "col": 5,
+      "type": "messagebus",
+      "label": "treeifyBin: n < 64?",
+      "sublabel": "yes: tryPresize(n << 1)",
+      "tag": "no: build TreeBin under lock"
+    }
+  ],
+  "edges": [
+    {
+      "id": "c-put-init",
+      "from": "put",
+      "to": "init"
+    },
+    {
+      "id": "c-init-empty",
+      "from": "init",
+      "to": "empty"
+    },
+    {
+      "id": "c-empty-cas",
+      "from": "empty",
+      "to": "cas",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c-cas-count",
+      "from": "cas",
+      "to": "count"
+    },
+    {
+      "id": "c-count-transfer",
+      "from": "count",
+      "to": "transfer",
+      "label": "yes"
+    },
+    {
+      "id": "c-empty-moved",
+      "from": "empty",
+      "to": "moved",
+      "label": "no"
+    },
+    {
+      "id": "c-moved-help",
+      "from": "moved",
+      "to": "help",
+      "label": "yes",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "c-moved-lock",
+      "from": "moved",
+      "to": "lock",
+      "label": "no"
+    },
+    {
+      "id": "c-lock-binop",
+      "from": "lock",
+      "to": "binop"
+    },
+    {
+      "id": "c-binop-treeify",
+      "from": "binop",
+      "to": "treeify",
+      "label": "appended"
+    },
+    {
+      "id": "c-treeify-small",
+      "from": "treeify",
+      "to": "small",
+      "label": "yes, then addCount",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "c-treeify-count",
+      "from": "treeify",
+      "to": "count",
+      "label": "no"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Why it scales",
+      "items": [
+        "An empty bin is filled with one CAS, no lock",
+        "Collisions lock only that bin's head node",
+        "get() takes no lock at all"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Resize is shared",
+      "items": [
+        "A writer that meets a ForwardingNode helps transfer",
+        "addCount uses striped CounterCells, a LongAdder specialisation"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "No null keys or values, unlike HashMap",
+        "size() shows a transient state under concurrent writes",
+        "A computeIfAbsent function that updates the same map can throw IllegalStateException"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Where new Foo() gets its memory (HotSpot JDK 25, G1)",
+    "output": "jvm-allocation.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Bytecode" },
+        "backend": { "label": "Thread-local, no sharing" },
+        "messagebus": { "label": "Slow path (MemAllocator)" },
+        "database": { "label": "Shared G1 heap regions" },
+        "cloud": { "label": "Stop-the-world collection" },
+        "security": { "label": "Failure" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "fast", "label": "Fast path: thread's TLAB" },
+    { "id": "slow", "label": "Slow path" },
+    { "id": "heap", "label": "G1 heap (default GC)" },
+    { "id": "gc", "label": "Collections" },
+    { "id": "fail", "label": "Out of memory", "variant": "exception" }
+  ],
+  "mainPath": ["newop", "bump", "ok"],
+  "nodes": [
+    { "id": "newop", "lane": "fast", "col": 0, "type": "external", "label": "new / newarray", "sublabel": "needs n words" },
+    { "id": "bump", "lane": "fast", "col": 1, "type": "backend", "label": "TLAB bump", "sublabel": "if top + n <= end: top += n", "tag": "-XX:+UseTLAB (default)" },
+    { "id": "ok", "lane": "fast", "col": 2, "type": "backend", "label": "Object memory", "sublabel": "header + fields initialized next" },
+    { "id": "keep", "lane": "slow", "col": 1, "type": "messagebus", "label": "Keep this TLAB?", "sublabel": "free > refill waste limit" },
+    { "id": "refill", "lane": "slow", "col": 2, "type": "messagebus", "label": "Retire TLAB", "sublabel": "request a new TLAB" },
+    { "id": "outside", "lane": "slow", "col": 3, "type": "messagebus", "label": "Allocate outside TLAB", "sublabel": "shared heap, this object only" },
+    { "id": "eden", "lane": "heap", "col": 3, "type": "database", "label": "Eden region", "sublabel": "shared mutator alloc region" },
+    { "id": "humong", "lane": "heap", "col": 4, "type": "database", "label": "Humongous object", "sublabel": "contiguous regions in old gen", "tag": "IHOP check may start marking" },
+    { "id": "young", "lane": "gc", "col": 3, "type": "cloud", "label": "Young GC", "sublabel": "G1 Evacuation Pause", "tag": "survivors copied by age" },
+    { "id": "full", "lane": "gc", "col": 4, "type": "cloud", "label": "Full GC", "sublabel": "after heap expansion fails" },
+    { "id": "oom", "lane": "fail", "col": 5, "type": "security", "label": "OutOfMemoryError", "sublabel": "Java heap space" }
+  ],
+  "edges": [
+    { "id": "e-new", "from": "newop", "to": "bump", "variant": "emphasis" },
+    { "id": "e-fits", "from": "bump", "to": "ok", "label": "fits", "variant": "emphasis" },
+    { "id": "e-miss", "from": "bump", "to": "keep", "label": "doesn't fit", "role": "branch" },
+    { "id": "e-retire", "from": "keep", "to": "refill", "label": "no" },
+    { "id": "e-keep", "from": "keep", "to": "outside", "label": "yes", "role": "branch" },
+    { "id": "e-carve", "from": "refill", "to": "eden", "label": "new TLAB from eden", "role": "branch" },
+    { "id": "e-retry", "from": "refill", "to": "bump", "label": "retry", "role": "return", "variant": "dashed" },
+    { "id": "e-small", "from": "outside", "to": "eden", "label": "< half region" },
+    { "id": "e-huge", "from": "outside", "to": "humong", "label": ">= half region", "role": "branch" },
+    { "id": "e-ygc", "from": "eden", "to": "young", "label": "no free region", "role": "branch" },
+    { "id": "e-hfull", "from": "humong", "to": "full", "label": "no contiguous space", "role": "error", "variant": "security" },
+    { "id": "e-yfull", "from": "young", "to": "full", "label": "still no space", "role": "error", "variant": "security" },
+    { "id": "e-oom", "from": "full", "to": "oom", "label": "soft refs cleared, still no space", "role": "error", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Fast path", "items": [
+      "Each thread bumps a pointer in its own TLAB, a chunk of eden",
+      "A young GC is cheap when most of eden is dead: its cost tracks live objects"
+    ] },
+    { "dot": "amber", "title": "When the TLAB is full", "items": [
+      "Little space left: retire the TLAB and get a new one",
+      "A lot left: keep the TLAB and put just this object in shared eden"
+    ] },
+    { "dot": "rose", "title": "G1 specifics", "items": [
+      "Humongous (>= half a region) skips eden and goes straight to old regions",
+      "Before OOM: young GC, heap expansion, Full GC, then Full GC clearing soft refs"
+    ] }
+  ]
+}

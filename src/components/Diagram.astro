@@ -1,0 +1,39 @@
+---
+// Interactive Archify diagram from public/diagrams/<id>.html, with a static SVG fallback on narrow screens.
+interface Props { id: string; title: string; height?: number }
+const { id, title, height = 640 } = Astro.props;
+const base = `/diagrams/${id}`;
+---
+<figure class="dj-diagram not-content" data-diagram={base}>
+  <iframe src={`${base}.html?embed=1`} title={title} loading="lazy" style={`height:${height}px`}></iframe>
+  <picture class="dj-diagram-static">
+    <img class="dj-light" src={`${base}-light.svg`} alt={title} loading="lazy" />
+    <img class="dj-dark" src={`${base}-dark.svg`} alt={title} loading="lazy" />
+  </picture>
+  <figcaption>{title} · <a href={`${base}.html`} target="_blank" rel="noopener">open full screen</a></figcaption>
+</figure>
+<script>
+  // Keep the embedded viewer on the same light/dark theme as the site.
+  const sync = () => {
+    const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    document.querySelectorAll<HTMLElement>('.dj-diagram').forEach((fig) => {
+      const frame = fig.querySelector('iframe');
+      const src = `${fig.dataset.diagram}.html?embed=1&theme=${theme}`;
+      if (frame && frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    });
+  };
+  sync();
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+</script>
+<style>
+  .dj-diagram { margin: 1.5rem 0; }
+  .dj-diagram iframe { display: block; width: 100%; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; background: var(--sl-color-black); }
+  .dj-diagram-static { display: none; }
+  .dj-diagram-static img { width: 100%; height: auto; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; }
+  :root[data-theme='light'] .dj-dark, :root:not([data-theme='light']) .dj-light { display: none; }
+  .dj-diagram figcaption { margin-top: .4rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  @media (max-width: 50rem) {
+    .dj-diagram iframe { display: none; }
+    .dj-diagram-static { display: block; }
+  }
+</style>

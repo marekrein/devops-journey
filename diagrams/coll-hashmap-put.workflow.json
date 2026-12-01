@@ -1,0 +1,290 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How HashMap.put(key, value) works (JDK 25)",
+    "output": "coll-hashmap-put.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Caller"
+        },
+        "backend": {
+          "label": "Step"
+        },
+        "messagebus": {
+          "label": "Decision"
+        },
+        "database": {
+          "label": "Bin write"
+        },
+        "frontend": {
+          "label": "Resize"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "grow",
+      "label": "Grow",
+      "variant": "exception"
+    },
+    {
+      "id": "locate",
+      "label": "Find the bin"
+    },
+    {
+      "id": "collide",
+      "label": "Occupied bin"
+    },
+    {
+      "id": "write",
+      "label": "Write"
+    }
+  ],
+  "mainPath": [
+    "put",
+    "init",
+    "idx",
+    "empty",
+    "newnode",
+    "count"
+  ],
+  "nodes": [
+    {
+      "id": "resize",
+      "lane": "grow",
+      "col": 5,
+      "type": "frontend",
+      "label": "resize(): double n",
+      "sublabel": "split bin j by hash & oldCap",
+      "tag": "lo stays at j, hi moves to j + oldCap"
+    },
+    {
+      "id": "put",
+      "lane": "locate",
+      "col": 0,
+      "type": "external",
+      "label": "put(key, value)",
+      "sublabel": "hash = h ^ (h >>> 16)",
+      "tag": "null key → hash 0"
+    },
+    {
+      "id": "init",
+      "lane": "locate",
+      "col": 1,
+      "type": "messagebus",
+      "label": "table == null?",
+      "sublabel": "yes: resize() allocates 16"
+    },
+    {
+      "id": "idx",
+      "lane": "locate",
+      "col": 2,
+      "type": "backend",
+      "label": "i = (n - 1) & hash",
+      "sublabel": "n is a power of two"
+    },
+    {
+      "id": "empty",
+      "lane": "locate",
+      "col": 3,
+      "type": "messagebus",
+      "label": "tab[i] == null?"
+    },
+    {
+      "id": "newnode",
+      "lane": "locate",
+      "col": 4,
+      "type": "database",
+      "label": "tab[i] = newNode",
+      "sublabel": "empty bin"
+    },
+    {
+      "id": "count",
+      "lane": "locate",
+      "col": 5,
+      "type": "messagebus",
+      "label": "++size > threshold?",
+      "sublabel": "threshold = capacity × 0.75",
+      "tag": "no: return null"
+    },
+    {
+      "id": "head",
+      "lane": "collide",
+      "col": 3,
+      "type": "messagebus",
+      "label": "head key equal?",
+      "sublabel": "same hash, then == or equals()"
+    },
+    {
+      "id": "chain",
+      "lane": "collide",
+      "col": 4,
+      "type": "backend",
+      "label": "walk the list",
+      "sublabel": "equal key → replace; else append"
+    },
+    {
+      "id": "treeify",
+      "lane": "collide",
+      "col": 5,
+      "type": "messagebus",
+      "label": "bin had ≥ 8 nodes?",
+      "sublabel": "TREEIFY_THRESHOLD = 8"
+    },
+    {
+      "id": "replace",
+      "lane": "write",
+      "col": 3,
+      "type": "database",
+      "label": "replace value",
+      "sublabel": "return old; size unchanged"
+    },
+    {
+      "id": "tree",
+      "lane": "write",
+      "col": 4,
+      "type": "backend",
+      "label": "TreeNode.putTreeVal",
+      "sublabel": "red-black tree bin"
+    },
+    {
+      "id": "small",
+      "lane": "write",
+      "col": 5,
+      "type": "messagebus",
+      "label": "table length < 64?",
+      "sublabel": "MIN_TREEIFY_CAPACITY = 64"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-put-init",
+      "from": "put",
+      "to": "init"
+    },
+    {
+      "id": "e-init-idx",
+      "from": "init",
+      "to": "idx"
+    },
+    {
+      "id": "e-idx-empty",
+      "from": "idx",
+      "to": "empty"
+    },
+    {
+      "id": "e-empty-new",
+      "from": "empty",
+      "to": "newnode",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-new-count",
+      "from": "newnode",
+      "to": "count"
+    },
+    {
+      "id": "e-count-resize",
+      "from": "count",
+      "to": "resize",
+      "label": "yes"
+    },
+    {
+      "id": "e-empty-head",
+      "from": "empty",
+      "to": "head",
+      "label": "no"
+    },
+    {
+      "id": "e-head-replace",
+      "from": "head",
+      "to": "replace",
+      "label": "yes"
+    },
+    {
+      "id": "e-head-chain",
+      "from": "head",
+      "to": "chain",
+      "label": "no: list bin"
+    },
+    {
+      "id": "e-head-tree",
+      "from": "head",
+      "to": "tree",
+      "label": "no: tree bin",
+      "role": "branch"
+    },
+    {
+      "id": "e-chain-treeify",
+      "from": "chain",
+      "to": "treeify",
+      "label": "appended"
+    },
+    {
+      "id": "e-treeify-count",
+      "from": "treeify",
+      "to": "count",
+      "label": "no"
+    },
+    {
+      "id": "e-treeify-small",
+      "from": "treeify",
+      "to": "small",
+      "label": "yes: treeifyBin"
+    },
+    {
+      "id": "e-small-tree",
+      "from": "small",
+      "to": "tree",
+      "label": "no: convert",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-small-resize",
+      "from": "small",
+      "to": "resize",
+      "label": "yes: resize",
+      "variant": "dashed",
+      "role": "branch",
+      "fromSide": "right",
+      "toSide": "right",
+      "route": "outside-right",
+      "labelSegment": 1
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Hash and index",
+      "items": [
+        "h ^ (h >>> 16) folds high bits into the low bits the mask keeps",
+        "Index is (n - 1) & hash, so capacity is always a power of two"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Tree bins",
+      "items": [
+        "The 9th node in one bin triggers treeifyBin",
+        "Below 64 slots it resizes instead of building a tree",
+        "A split tree bin with ≤ 6 nodes becomes a list again"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Replacing a value never resizes: size only grows on insert",
+        "Changing a key's equals state after put: behaviour unspecified",
+        "Not thread-safe: use ConcurrentHashMap"
+      ]
+    }
+  ]
+}

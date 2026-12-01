@@ -1,0 +1,291 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "What SpringApplication.run does",
+    "output": "spring-boot-startup.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "SpringApplication step"
+        },
+        "frontend": {
+          "label": "ApplicationContext.refresh() step"
+        },
+        "external": {
+          "label": "Embedded web server"
+        },
+        "cloud": {
+          "label": "Your code runs"
+        },
+        "security": {
+          "label": "Startup failure"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "prepare",
+      "label": "run(): before refresh"
+    },
+    {
+      "id": "refresh",
+      "label": "refresh()"
+    },
+    {
+      "id": "fail",
+      "label": "Failure",
+      "variant": "exception"
+    },
+    {
+      "id": "after",
+      "label": "run(): after refresh"
+    }
+  ],
+  "groups": [
+    {
+      "id": "bfpp",
+      "label": "invokeBeanFactoryPostProcessors",
+      "lane": "refresh",
+      "fromCol": 3,
+      "toCol": 4,
+      "variant": "emphasis"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "run",
+      "lane": "prepare",
+      "col": 0,
+      "type": "backend",
+      "label": "run(args)",
+      "sublabel": "listeners.starting",
+      "tag": "ApplicationStartingEvent"
+    },
+    {
+      "id": "env",
+      "lane": "prepare",
+      "col": 1,
+      "type": "backend",
+      "label": "prepareEnvironment",
+      "sublabel": "property sources + args",
+      "tag": "EnvironmentPreparedEvent"
+    },
+    {
+      "id": "banner",
+      "lane": "prepare",
+      "col": 2,
+      "type": "backend",
+      "label": "printBanner",
+      "sublabel": "banner.txt or default"
+    },
+    {
+      "id": "ctx",
+      "lane": "prepare",
+      "col": 3,
+      "type": "backend",
+      "label": "createApplicationContext",
+      "sublabel": "MVC → servlet web context"
+    },
+    {
+      "id": "prep",
+      "lane": "prepare",
+      "col": 4,
+      "type": "backend",
+      "label": "prepareContext",
+      "sublabel": "initializers, load sources",
+      "tag": "ApplicationPreparedEvent"
+    },
+    {
+      "id": "cfg",
+      "lane": "refresh",
+      "col": 4,
+      "type": "frontend",
+      "label": "Parse your config",
+      "sublabel": "ConfigurationClassPostProcessor",
+      "tag": "@Configuration, scan, @Bean"
+    },
+    {
+      "id": "auto",
+      "lane": "refresh",
+      "col": 3,
+      "type": "frontend",
+      "label": "Auto-configuration",
+      "sublabel": "AutoConfiguration.imports",
+      "tag": "@Conditional evaluated"
+    },
+    {
+      "id": "wscreate",
+      "lane": "refresh",
+      "col": 2,
+      "type": "external",
+      "label": "onRefresh",
+      "sublabel": "create web server, not started"
+    },
+    {
+      "id": "singletons",
+      "lane": "refresh",
+      "col": 1,
+      "type": "frontend",
+      "label": "Instantiate singletons",
+      "sublabel": "all non-lazy beans"
+    },
+    {
+      "id": "finish",
+      "lane": "refresh",
+      "col": 0,
+      "type": "external",
+      "label": "finishRefresh",
+      "sublabel": "Lifecycle start: server listens",
+      "tag": "ContextRefreshedEvent"
+    },
+    {
+      "id": "failed",
+      "lane": "fail",
+      "col": 1,
+      "type": "security",
+      "label": "handleRunFailure",
+      "sublabel": "FailureAnalyzer explains",
+      "tag": "ApplicationFailedEvent"
+    },
+    {
+      "id": "started",
+      "lane": "after",
+      "col": 0,
+      "type": "backend",
+      "label": "listeners.started",
+      "sublabel": "liveness CORRECT",
+      "tag": "ApplicationStartedEvent"
+    },
+    {
+      "id": "runners",
+      "lane": "after",
+      "col": 1,
+      "type": "cloud",
+      "label": "callRunners",
+      "sublabel": "ApplicationRunner, CommandLineRunner"
+    },
+    {
+      "id": "ready",
+      "lane": "after",
+      "col": 2,
+      "type": "backend",
+      "label": "listeners.ready",
+      "sublabel": "readiness ACCEPTING_TRAFFIC",
+      "tag": "ApplicationReadyEvent"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "run",
+      "to": "env"
+    },
+    {
+      "id": "e2",
+      "from": "env",
+      "to": "banner"
+    },
+    {
+      "id": "e3",
+      "from": "banner",
+      "to": "ctx"
+    },
+    {
+      "id": "e4",
+      "from": "ctx",
+      "to": "prep"
+    },
+    {
+      "id": "e5",
+      "from": "prep",
+      "to": "cfg",
+      "label": "refreshContext",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e6",
+      "from": "cfg",
+      "to": "auto",
+      "label": "deferred import"
+    },
+    {
+      "id": "e7",
+      "from": "auto",
+      "to": "wscreate"
+    },
+    {
+      "id": "e8",
+      "from": "wscreate",
+      "to": "singletons"
+    },
+    {
+      "id": "e9",
+      "from": "singletons",
+      "to": "finish"
+    },
+    {
+      "id": "e10",
+      "from": "finish",
+      "to": "started",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e11",
+      "from": "started",
+      "to": "runners"
+    },
+    {
+      "id": "e12",
+      "from": "runners",
+      "to": "ready"
+    },
+    {
+      "id": "e-fail1",
+      "from": "singletons",
+      "to": "failed",
+      "label": "bean creation fails",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-fail2",
+      "from": "runners",
+      "to": "failed",
+      "label": "runner throws",
+      "variant": "security",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Your beans win",
+      "items": [
+        "Auto-config is a DeferredImportSelector: it runs after your config",
+        "So @ConditionalOnMissingBean sees the beans you declared",
+        "--debug logs the conditions report: what matched and why"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Web server timing",
+      "items": [
+        "Created in onRefresh, before your singletons exist",
+        "Started in finishRefresh, after every singleton is built"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Startup code",
+      "items": [
+        "Put startup tasks in runners, not @PostConstruct",
+        "Runners run after ApplicationStartedEvent, before Ready",
+        "A failed refresh destroys the singletons already created"
+      ]
+    }
+  ]
+}

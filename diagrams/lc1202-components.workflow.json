@@ -1,0 +1,252 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 1202: swaps → connected components → sort each one",
+    "output": "lc1202-components.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Input / output"
+        },
+        "backend": {
+          "label": "Step"
+        },
+        "messagebus": {
+          "label": "Decision"
+        },
+        "database": {
+          "label": "Union-find"
+        },
+        "frontend": {
+          "label": "Pitfall"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "trap",
+      "label": "Pitfalls",
+      "variant": "exception"
+    },
+    {
+      "id": "main",
+      "label": "Solution"
+    },
+    {
+      "id": "dsu",
+      "label": "Inside union-find"
+    }
+  ],
+  "mainPath": [
+    "input",
+    "init",
+    "union",
+    "group",
+    "sort",
+    "result"
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "lane": "main",
+      "col": 0,
+      "type": "external",
+      "label": "s, pairs",
+      "sublabel": "\"dcab\", [[0,3],[1,2]]"
+    },
+    {
+      "id": "init",
+      "lane": "main",
+      "col": 1,
+      "type": "database",
+      "label": "new Dsu(n)",
+      "sublabel": "parent[i] = i, size[i] = 1"
+    },
+    {
+      "id": "union",
+      "lane": "main",
+      "col": 2,
+      "type": "database",
+      "label": "union(a, b) per pair",
+      "sublabel": "{0,3} and {1,2}",
+      "tag": "swaps are transitive"
+    },
+    {
+      "id": "group",
+      "lane": "main",
+      "col": 3,
+      "type": "backend",
+      "label": "group i by find(i)",
+      "sublabel": "indices come out ascending"
+    },
+    {
+      "id": "sort",
+      "lane": "main",
+      "col": 4,
+      "type": "backend",
+      "label": "sort letters, refill indices",
+      "sublabel": "{d,b} → 0:b 3:d · {c,a} → 1:a 2:c",
+      "tag": "smallest letter → smallest index"
+    },
+    {
+      "id": "result",
+      "lane": "main",
+      "col": 5,
+      "type": "external",
+      "label": "\"bacd\"",
+      "sublabel": "O((n + m)·α(n) + n log n)"
+    },
+    {
+      "id": "same",
+      "lane": "dsu",
+      "col": 2,
+      "type": "messagebus",
+      "label": "find(a) == find(b)?",
+      "sublabel": "yes: already connected, skip"
+    },
+    {
+      "id": "bysize",
+      "lane": "dsu",
+      "col": 3,
+      "type": "database",
+      "label": "union by size",
+      "sublabel": "smaller root under larger root"
+    },
+    {
+      "id": "halve",
+      "lane": "dsu",
+      "col": 4,
+      "type": "database",
+      "label": "find with path halving",
+      "sublabel": "parent[x] = parent[parent[x]]",
+      "tag": "keeps trees flat"
+    },
+    {
+      "id": "greedy",
+      "lane": "trap",
+      "col": 1,
+      "type": "frontend",
+      "label": "greedy pair swaps",
+      "sublabel": "\"bac\", [[0,2],[1,2]] stops at \"bac\"",
+      "tag": "answer is \"abc\""
+    },
+    {
+      "id": "dfs",
+      "lane": "trap",
+      "col": 3,
+      "type": "frontend",
+      "label": "recursive DFS instead",
+      "sublabel": "StackOverflowError at depth 10^5",
+      "tag": "use iterative DFS/BFS or DSU"
+    },
+    {
+      "id": "order",
+      "lane": "trap",
+      "col": 4,
+      "type": "frontend",
+      "label": "write letters in map order",
+      "sublabel": "indices must be sorted too"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "input",
+      "to": "init"
+    },
+    {
+      "id": "e2",
+      "from": "init",
+      "to": "union"
+    },
+    {
+      "id": "e3",
+      "from": "union",
+      "to": "group"
+    },
+    {
+      "id": "e4",
+      "from": "group",
+      "to": "sort"
+    },
+    {
+      "id": "e6",
+      "from": "sort",
+      "to": "result",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e7",
+      "from": "union",
+      "to": "same",
+      "label": "each pair",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e8",
+      "from": "same",
+      "to": "bysize",
+      "label": "no"
+    },
+    {
+      "id": "e9",
+      "from": "bysize",
+      "to": "halve",
+      "label": "later finds"
+    },
+    {
+      "id": "e10",
+      "from": "init",
+      "to": "greedy",
+      "label": "not this",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e11",
+      "from": "group",
+      "to": "dfs",
+      "label": "alternative",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e12",
+      "from": "sort",
+      "to": "order",
+      "label": "trap",
+      "variant": "dashed",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Key insight",
+      "items": [
+        "Pairs are edges; a component's letters can be put in any order",
+        "So sort each component on its own"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Why any order works",
+      "items": [
+        "Swaps along a spanning tree of the component generate every permutation"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Pitfalls",
+      "items": [
+        "Greedy improving swaps get stuck in a local minimum",
+        "Recursive DFS overflows the default stack at n = 10^5"
+      ]
+    }
+  ]
+}

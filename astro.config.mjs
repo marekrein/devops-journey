@@ -49,6 +49,7 @@ export default defineConfig({
         { label: 'AWS', items: [{ autogenerate: { directory: 'runbooks/aws' } }] },
         { label: 'Homelab', items: [{ autogenerate: { directory: 'runbooks/homelab' } }] },
         { label: 'Java', items: [{ autogenerate: { directory: 'runbooks/java' } }] },
+        { label: 'LeetCode', items: [{ autogenerate: { directory: 'runbooks/leetcode' } }] },
         { label: 'About', link: '/about/' },
       ],
     }),

@@ -1,0 +1,300 @@
+---
+title: "1202 — Smallest String With Swaps"
+description: Swaps that can be repeated connect indices into components; sort each component's letters. Union-find in modern Java, checked against brute force on JDK 25.
+draft: false
+sidebar: { order: 1202, label: "1202 — Smallest String With Swaps" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "30 min"
+  cost: "$0"
+  verified: "2026-12-02"
+  prerequisites: ["JDK 25 on your PATH (java -version prints 25)", "Knowing what a graph and a connected component are"]
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+import MyRun from '../../../../components/MyRun.astro';
+import Diagram from '../../../../components/Diagram.astro';
+
+LeetCode's daily challenge for 2 December 2026. **Medium**, tags: Array, Hash Table, String, Depth-First Search, Breadth-First Search, Union-Find, Sorting. Original: [leetcode.com/problems/smallest-string-with-swaps](https://leetcode.com/problems/smallest-string-with-swaps/).
+
+## The challenge
+
+You get a string `s` of lowercase English letters and a list `pairs`, where each pair `[a, b]` names two indices of `s`. You may swap the characters at the two indices of any pair, as many times as you like and in any order. Return the lexicographically smallest string you can reach.
+
+| `s` | `pairs` | Answer |
+|---|---|---|
+| `"dcab"` | `[[0,3],[1,2]]` | `"bacd"` |
+| `"dcab"` | `[[0,3],[1,2],[0,2]]` | `"abcd"` |
+| `"cba"` | `[[0,1],[1,2]]` | `"abc"` |
+
+Constraints: `1 <= s.length <= 10^5`, `0 <= pairs.length <= 10^5`, and both indices of a pair are valid indices of `s`.
+
+## The explanation
+
+**Treat the indices as nodes and each pair as an edge.** Because swaps can be repeated, what matters is not the individual pairs but which indices are *connected*: if 0 can swap with 2 and 2 with 1, a letter can travel from 0 to 1 through 2. Inside one connected component you can arrange the letters in **any** order. A set of transpositions whose graph is connected generates the whole symmetric group, so every permutation of the component is reachable. Letters never cross between components.
+
+So the smallest string comes from handling each component on its own: take its letters, sort them, and write them back onto its indices in ascending index order. The smallest letter goes to the leftmost index, because the leftmost position decides lexicographic order first.
+
+For `"dcab"` with `[[0,3],[1,2]]` the components are `{0,3}` (letters `d`, `b`) and `{1,2}` (letters `c`, `a`). Sorted: index 0 gets `b`, index 3 gets `d`, index 1 gets `a`, index 2 gets `c`, which gives `"bacd"`. Add the pair `[0,2]` and everything is one component, so the answer is the fully sorted `"abcd"`.
+
+**Finding the components.** Union-find (a disjoint-set forest) fits best: one `union(a, b)` per pair, then one `find(i)` per index to group indices by their root. With union by size and path halving, a sequence of `m` operations on `n` elements costs O(m·α(n)), where α is the inverse Ackermann function, which is at most 4 for any input you'll ever see. An iterative BFS or DFS over an adjacency list works too, in O(n + m).
+
+**Cost.** Union-find takes O((n + m)·α(n)). Sorting every component takes O(n log n) in total, since the components partition the string. Extra memory is O(n). Because the alphabet has only 26 letters, counting sort per component would bring the sorting down to O(n + 26 per component). At `n = 10^5`, the plain `Arrays.sort` version runs in about 10 ms.
+
+### Wrong turns
+
+- **Greedy swapping.** "Apply any swap that makes the string smaller until none does" gets stuck in a local minimum. With `"bac"` and `[[0,2],[1,2]]` no single swap helps, yet `"abc"` is reachable. Proved below.
+- **Recursive DFS.** One component can be a chain of 10^5 indices, and recursion that deep overflows the default thread stack. The default is 1 MB on x64 and 2 MB on Aarch64; on my Mac (Aarch64) it overflowed. Proved below.
+- **Writing letters in the wrong index order.** The sorted letters must go onto the component's indices in ascending order. Collecting indices while scanning `i` from 0 upwards gives that order for free; a `Set` or a map iteration may not.
+
+<Diagram id="lc1202-components" title="LeetCode 1202: swaps → connected components → sort each one" height={400} />
+
+Read it like this: the middle lane is the solution from left to right. The bottom lane shows what `union` does inside the disjoint-set forest. The top lane shows the three wrong turns and where in the solution each one goes wrong.
+
+## The runbook
+
+<FileTree>
+- lc1202/
+  - Solution.java   the answer, LeetCode's signature
+  - Check.java   examples, edge cases, brute force, maximum size
+</FileTree>
+
+<Steps>
+1. Create `lc1202/Solution.java`. It keeps LeetCode's method signature, so you can paste the class into the LeetCode editor unchanged.
+
+   ```java
+   import java.util.ArrayList;
+   import java.util.Arrays;
+   import java.util.HashMap;
+   import java.util.List;
+   import java.util.Map;
+
+   class Solution {
+
+       public String smallestStringWithSwaps(String s, List<List<Integer>> pairs) {
+           var dsu = new Dsu(s.length());
+           pairs.forEach(p -> dsu.union(p.get(0), p.get(1)));
+
+           // Indices per component, in ascending order because i only grows.
+           Map<Integer, List<Integer>> components = new HashMap<>();
+           for (int i = 0; i < s.length(); i++) {
+               components.computeIfAbsent(dsu.find(i), root -> new ArrayList<>()).add(i);
+           }
+
+           var out = new char[s.length()];
+           for (var indices : components.values()) {
+               var letters = new char[indices.size()];
+               for (int k = 0; k < letters.length; k++) letters[k] = s.charAt(indices.get(k));
+               Arrays.sort(letters);
+               for (int k = 0; k < letters.length; k++) out[indices.get(k)] = letters[k];
+           }
+           return new String(out);
+       }
+
+       /** Disjoint-set union: union by size + path halving, near-constant amortised per call. */
+       static final class Dsu {
+           private final int[] parent;
+           private final int[] size;
+
+           Dsu(int n) {
+               parent = new int[n];
+               size = new int[n];
+               for (int i = 0; i < n; i++) { parent[i] = i; size[i] = 1; }
+           }
+
+           int find(int x) {
+               while (parent[x] != x) {
+                   parent[x] = parent[parent[x]]; // path halving
+                   x = parent[x];
+               }
+               return x;
+           }
+
+           void union(int a, int b) {
+               int ra = find(a), rb = find(b);
+               if (ra == rb) return;
+               if (size[ra] < size[rb]) { var t = ra; ra = rb; rb = t; }
+               parent[rb] = ra;               // smaller tree under the larger one
+               size[ra] += size[rb];
+           }
+       }
+   }
+   ```
+
+2. Create `lc1202/Check.java` next to it. It runs the three examples from the problem, three edge cases (no pairs, a pair that swaps an index with itself, the same pair three times), 2,000 random small inputs compared with a brute-force BFS over every reachable string, and one maximum-size input.
+
+   ```java
+   import java.util.*;
+   import java.util.random.RandomGenerator;
+
+   record Case(String s, List<List<Integer>> pairs, String expected) {}
+
+   void main() {
+       var sol = new Solution();
+
+       // 1. The three examples from the problem statement
+       var examples = List.of(
+           new Case("dcab", List.of(List.of(0, 3), List.of(1, 2)), "bacd"),
+           new Case("dcab", List.of(List.of(0, 3), List.of(1, 2), List.of(0, 2)), "abcd"),
+           new Case("cba", List.of(List.of(0, 1), List.of(1, 2)), "abc"));
+       for (var c : examples) {
+           var got = sol.smallestStringWithSwaps(c.s(), c.pairs());
+           IO.println("%-5s %-28s -> %s %s".formatted(c.s(), c.pairs(), got, got.equals(c.expected()) ? "PASS" : "FAIL, want " + c.expected()));
+       }
+
+       // 2. Edge cases: no pairs, self-pair, duplicate pairs, one letter
+       check(sol, "a", List.of(), "a");
+       check(sol, "ba", List.of(List.of(0, 0)), "ba");
+       check(sol, "zyx", List.of(List.of(0, 2), List.of(2, 0), List.of(0, 2)), "xyz");
+
+       // 3. 2,000 random small inputs against brute force (BFS over every reachable string)
+       var rnd = RandomGenerator.of("L64X128MixRandom");
+       for (int t = 0; t < 2_000; t++) {
+           int n = 1 + rnd.nextInt(7);
+           var sb = new StringBuilder();
+           for (int i = 0; i < n; i++) sb.append((char) ('a' + rnd.nextInt(3)));
+           var pairs = new ArrayList<List<Integer>>();
+           for (int p = rnd.nextInt(n + 1); p > 0; p--) pairs.add(List.of(rnd.nextInt(n), rnd.nextInt(n)));
+           check(sol, sb.toString(), pairs, brute(sb.toString(), pairs));
+       }
+       IO.println("2000 random cases match brute force");
+
+       // 4. Maximum size: n = 1e5, 1e5 random pairs
+       int n = 100_000;
+       var sb = new StringBuilder();
+       for (int i = 0; i < n; i++) sb.append((char) ('a' + rnd.nextInt(26)));
+       var pairs = new ArrayList<List<Integer>>();
+       for (int p = 0; p < 100_000; p++) pairs.add(List.of(rnd.nextInt(n), rnd.nextInt(n)));
+       long t0 = System.nanoTime();
+       sol.smallestStringWithSwaps(sb.toString(), pairs);
+       IO.println("n=100000, pairs=100000: %d ms".formatted((System.nanoTime() - t0) / 1_000_000));
+   }
+
+   void check(Solution sol, String s, List<List<Integer>> pairs, String want) {
+       var got = sol.smallestStringWithSwaps(s, pairs);
+       if (!got.equals(want)) throw new AssertionError("%s %s -> %s, want %s".formatted(s, pairs, got, want));
+   }
+
+   String brute(String s, List<List<Integer>> pairs) {
+       var seen = new HashSet<>(Set.of(s));
+       var queue = new ArrayDeque<>(List.of(s));
+       var best = s;
+       while (!queue.isEmpty()) {
+           var cur = queue.poll();
+           if (cur.compareTo(best) < 0) best = cur;
+           for (var p : pairs) {
+               var c = cur.toCharArray();
+               var tmp = c[p.get(0)]; c[p.get(0)] = c[p.get(1)]; c[p.get(1)] = tmp;
+               var next = new String(c);
+               if (seen.add(next)) queue.add(next);
+           }
+       }
+       return best;
+   }
+   ```
+
+3. Run it from the `lc1202` folder. The source launcher compiles `Solution.java` on its own when `Check.java` refers to it.
+
+   ```sh
+   java Check.java
+   ```
+
+   <MyRun date="2026-12-02" summary="What I got on JDK 25.0.4.1 (Apple Silicon)">
+   ```text
+   dcab  [[0, 3], [1, 2]]             -> bacd PASS
+   dcab  [[0, 3], [1, 2], [0, 2]]     -> abcd PASS
+   cba   [[0, 1], [1, 2]]             -> abc PASS
+   2000 random cases match brute force
+   n=100000, pairs=100000: 10 ms
+   ```
+   </MyRun>
+
+   A failing case stops the run with an `AssertionError` that prints the input, your answer and the expected answer.
+</Steps>
+
+<Aside type="note" title="Not the judge">
+This run checks the examples, the edge cases, random inputs against brute force and a maximum-size input. It does not run LeetCode's hidden tests. Paste `Solution` into LeetCode to get its verdict.
+</Aside>
+
+## Prove it
+
+- **Greedy gets stuck.** Save this as `Greedy.java` in the same folder and run `java Greedy.java`.
+
+  ```java
+  import java.util.*;
+  // Greedy: apply any swap that makes the string smaller, until none does.
+  String greedy(String s, List<List<Integer>> pairs) {
+      var c = s.toCharArray();
+      for (boolean improved = true; improved; ) {
+          improved = false;
+          for (var p : pairs) {
+              int a = Math.min(p.get(0), p.get(1)), b = Math.max(p.get(0), p.get(1));
+              if (c[a] > c[b]) { var t = c[a]; c[a] = c[b]; c[b] = t; improved = true; }
+          }
+      }
+      return new String(c);
+  }
+  void main() {
+      var pairs = List.of(List.of(0, 2), List.of(1, 2));
+      IO.println("greedy:   " + greedy("bac", pairs));
+      IO.println("solution: " + new Solution().smallestStringWithSwaps("bac", pairs));
+  }
+  ```
+
+  <MyRun date="2026-12-02">
+  ```text
+  greedy:   bac
+  solution: abc
+  ```
+  </MyRun>
+
+- **Recursive DFS runs out of stack.** Save this as `Dfs.java`, then run it with `java Dfs.java` and again with `java -Xss8m Dfs.java`.
+
+  ```java
+  import java.util.*;
+  // Recursive DFS on a path graph 0-1-2-...-(n-1): how deep before the default stack runs out?
+  List<List<Integer>> adj; boolean[] seen;
+  void dfs(int u) { seen[u] = true; for (int v : adj.get(u)) if (!seen[v]) dfs(v); }
+  void main() {
+      int n = 100_000;
+      adj = new ArrayList<>(); for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+      for (int i = 0; i + 1 < n; i++) { adj.get(i).add(i + 1); adj.get(i + 1).add(i); }
+      seen = new boolean[n];
+      try { dfs(0); IO.println("recursive DFS finished"); }
+      catch (StackOverflowError e) { IO.println("StackOverflowError on a 100000-node path"); }
+  }
+  ```
+
+  <MyRun date="2026-12-02">
+  ```text
+  $ java Dfs.java
+  StackOverflowError on a 100000-node path
+  $ java -Xss8m Dfs.java
+  recursive DFS finished
+  ```
+  </MyRun>
+
+## Done when
+
+- [ ] `java Check.java` prints three PASS lines, the brute-force line and a timing.
+- [ ] You can explain why a component's letters can end up in any order, and why letters never cross components.
+- [ ] You can name the two union-find optimisations in `Dsu`, and what each one prevents.
+- [ ] You can show the greedy counterexample and explain why recursive DFS is risky at 10^5.
+
+## Sources
+
+- [LeetCode 1202 — Smallest String With Swaps](https://leetcode.com/problems/smallest-string-with-swaps/): statement, examples, constraints, hints
+- [Disjoint-set data structure](https://en.wikipedia.org/wiki/Disjoint-set_data_structure), Wikipedia: path halving, union by size, the Θ(m·α(n)) bound (Tarjan, 1975; path halving by Tarjan and van Leeuwen)
+- [Symmetric group — generators](https://en.wikipedia.org/wiki/Symmetric_group), Wikipedia: any set of transpositions that forms a connected graph generates the symmetric group
+- [Component (graph theory)](https://en.wikipedia.org/wiki/Component_(graph_theory)), Wikipedia
+- [`Arrays.sort(char[])`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html): Dual-Pivot Quicksort, O(n log n), JDK 25 API
+- [The java command, `-Xss`](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html): default thread stack size per platform, JDK 25
+- [JEP 458: Launch Multi-File Source-Code Programs](https://openjdk.org/jeps/458) and [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512)
+- [`java.lang.IO`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IO.html), JDK 25 API
+- Diagram made with [Archify](https://github.com/tt-a1i/archify)
+
+## Further reading
+
+- [CP-Algorithms — Disjoint Set Union](https://cp-algorithms.com/data_structures/disjoint_set_union.html): path compression, union by size and rank, the complexity proof sketch, and connected components as the first application
+- [Sedgewick and Wayne — Algorithms, 1.5 Case Study: Union-Find](https://algs4.cs.princeton.edu/15uf/): from quick-find to weighted quick-union with path compression, in Java
+- [Antti Laaksonen — Competitive Programmer's Handbook](https://cses.fi/book/book.pdf), §15.2 Union-find structure (PDF)

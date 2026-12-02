@@ -11,7 +11,7 @@ export const collections = {
         blogSchema(context).extend({
           // Learner-runbook facts, shown under the title by PageTitle.astro
           runbook: z.object({
-            track: z.enum(['AWS', 'Homelab', 'Java', 'Site']),
+            track: z.enum(['AWS', 'Homelab', 'Java', 'LeetCode', 'Site']),
             level: z.enum(['Beginner', 'Intermediate', 'Advanced']),
             time: z.string(),
             cost: z.string(),

@@ -48,6 +48,8 @@ The servlet container only knows `DelegatingFilterProxy`; it hands the request t
 
 **Sources:** [Spring Security — Servlet Architecture](https://docs.spring.io/spring-security/reference/servlet/architecture.html) · [Spring Security — Servlet Authentication Architecture](https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html) · [Spring Security — Basic Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html) · [Spring Security — Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) · [AccessDeniedHandlerImpl Javadoc](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/access/AccessDeniedHandlerImpl.html)
 
+**Further reading:** [Daniel Garnier-Moiroux — Spring Security Architecture Principles (Spring I/O 2024)](https://www.youtube.com/watch?v=HyoLl3VcRFY) · [Daniel Garnier-Moiroux — Spring Security, demystified (Devoxx)](https://www.youtube.com/watch?v=iJ2muJniikY)
+
 ## What happens when you call a @Transactional method
 
 <Diagram id="spring-transactional-proxy" title={'What happens when you call a @Transactional method'} height={874} />
@@ -58,6 +60,8 @@ The servlet container only knows `DelegatingFilterProxy`; it hands the request t
 
 **Sources:** [Spring Framework — Understanding the Declarative Transaction Implementation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html) · [Spring Framework — Using @Transactional (proxy mode, self-invocation)](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html) · [Spring Framework — Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html) · [Spring Framework — Transaction Propagation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html) · [Spring Framework — Transaction Abstraction](https://docs.spring.io/spring-framework/reference/data-access/transaction/strategies.html)
 
+**Further reading:** [Marco Behler — Spring Transaction Management: @Transactional In-Depth](https://www.marcobehler.com/guides/spring-transaction-management-transactional-in-depth) · [Vlad Mihalcea — Spring Transaction and Connection Management](https://vladmihalcea.com/spring-transaction-connection-management/)
+
 ## What a Spring Data JPA repository call does
 
 <Diagram id="spring-data-repository" title={'What a Spring Data JPA repository call does'} height={745} />
@@ -67,3 +71,5 @@ A Spring Data repository is a proxy. At startup it resolves a query for each que
 **Read it like this:** Read top to bottom: the purple dashed arrows run once at startup, green arrows are your calls, and the red dashed `merge` arrow marks where the returned object differs from the one you passed.
 
 **Sources:** [Spring Data JPA — Query Lookup Strategies](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html) · [Spring Data JPA — JPA Query Methods](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html) · [Spring Data JPA — Persisting Entities](https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html) · [Spring Data JPA — Transactionality](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html) · [CrudRepository.save Javadoc](https://docs.spring.io/spring-data/commons/docs/current/api/org/springframework/data/repository/CrudRepository.html) · [Jakarta Persistence 3.2 — EntityManager.persist / merge](https://jakarta.ee/specifications/persistence/3.2/apidocs/jakarta.persistence/jakarta/persistence/EntityManager.html)
+
+**Further reading:** [Vlad Mihalcea — The best Spring Data JpaRepository](https://vladmihalcea.com/best-spring-data-jparepository/) · [Thorben Janssen — Spring Data JPA: Detecting Your Entity's State](https://thorben-janssen.com/spring-data-jpa-state-detection/)

@@ -28,6 +28,8 @@ A virtual thread runs by being mounted on a carrier, a platform thread from a FI
 
 **Sources:** [JEP 444: Virtual Threads — Scheduling virtual threads, Pinning](https://openjdk.org/jeps/444) · [JEP 491: Synchronize Virtual Threads without Pinning](https://openjdk.org/jeps/491) · [Java SE 25 Core Libraries — Virtual Threads](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html) · [VirtualThread.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/lang/VirtualThread.java)
 
+**Further reading:** [Nicolai Parlog — Java 24 Stops Pinning Virtual Threads (Almost) (Inside Java Newscast #80)](https://inside.java/newscast/80/) · [Ron Pressler — Continuations Under the Covers (JVMLS 2023)](https://inside.java/2023/08/26/continuations-under-the-covers/)
+
 ## How happens-before makes a write visible to another thread
 
 <Diagram id="conc-happens-before" title={'How happens-before makes a write visible to another thread'} height={786} />
@@ -37,6 +39,8 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 **Read it like this:** Each band is one scenario between Thread A (left) and Thread B (right). Green arrows are release actions, purple dashed arrows are the matching acquire, grey dashed arrows are the values read, and red arrows in the bottom band are data races with no happens-before edge.
 
 **Sources:** [JLS 25 §17.4.4 Synchronization Order](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4.4) · [JLS 25 §17.4.5 Happens-before Order](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4.5) · [JLS 25 §17.3 Sleep and Yield](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.3) · [JLS 25 §17.5 final Field Semantics](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.5)
+
+**Further reading:** [Aleksey Shipilёv — Java Memory Model Pragmatics](https://shipilev.net/blog/2014/jmm-pragmatics/) · [Aleksey Shipilёv — Close Encounters of The Java Memory Model Kind](https://shipilev.net/blog/2016/close-encounters-of-jmm-kind/) · [Jeremy Manson & Brian Goetz — JSR 133 (Java Memory Model) FAQ](https://www.cs.umd.edu/~pugh/java/memoryModel/jsr-133-faq.html)
 
 ## How ThreadPoolExecutor.execute decides between a thread, the queue and rejection
 
@@ -48,6 +52,8 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 
 **Sources:** [ThreadPoolExecutor — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html) · [Executors.newFixedThreadPool — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html) · [ThreadPoolExecutor.java execute() at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ThreadPoolExecutor.java)
 
+**Further reading:** [Error Prone — ErroneousThreadPoolConstructorChecker](https://errorprone.info/bugpattern/ErroneousThreadPoolConstructorChecker)
+
 ## How ForkJoinPool work stealing and join work
 
 <Diagram id="conc-forkjoin-steal" title={'How ForkJoinPool work stealing and join work'} height={782} />
@@ -58,6 +64,8 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 
 **Sources:** [ForkJoinPool — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ForkJoinPool.html) · [ForkJoinTask — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ForkJoinTask.html) · [ForkJoinPool.java implementation overview at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ForkJoinPool.java) · [JEP 444: Virtual Threads — Scheduling](https://openjdk.org/jeps/444)
 
+**Further reading:** [Doug Lea — A Java Fork/Join Framework](https://gee.cs.oswego.edu/dl/papers/fj.pdf) · [Heinz Kabutz — ManagedBlocker (Java Specialists' Newsletter #223)](https://www.javaspecialists.eu/archive/Issue223-ManagedBlocker.html)
+
 ## How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer
 
 <Diagram id="conc-aqs-acquire" title={'How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer'} height={446} />
@@ -67,3 +75,5 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 **Read it like this:** Start at `lock()` top left. Green arrows end at "lock held", the slow path runs left to right through the AQS lane, and the bottom lane is the owner's `unlock()` that wakes a parked waiter. The red dashed arrow is a woken waiter losing to a barger.
 
 **Sources:** [ReentrantLock — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html) · [AbstractQueuedSynchronizer — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/AbstractQueuedSynchronizer.html) · [ReentrantLock.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/locks/ReentrantLock.java) · [AbstractQueuedSynchronizer.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java)
+
+**Further reading:** [Doug Lea — The java.util.concurrent Synchronizer Framework](https://gee.cs.oswego.edu/dl/papers/aqs.pdf)

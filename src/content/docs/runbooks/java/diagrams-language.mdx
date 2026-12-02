@@ -38,6 +38,8 @@ HashMap and ConcurrentHashMap internals, stream pipelines, try-with-resources, l
 
 **Sources:** [java.util.stream package summary (Java SE 25) — laziness, stateful and short-circuiting operations, side effects](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/package-summary.html) · [Stream (Java SE 25 API) — operate only once](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html) · [OpenJDK Sink.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/Sink.java) · [AbstractPipeline.java — wrapSink, copyInto, copyIntoWithCancel](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/AbstractPipeline.java) · [ReferencePipeline.java — forEachWithCancel, map](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/ReferencePipeline.java) · [ReduceOps.java — ReducingSink for collect](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/ReduceOps.java) · [FindOps.java — FindSink](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/FindOps.java) · [SortedOps.java — sorting sinks](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/stream/SortedOps.java)
 
+**Further reading:** [Brian Goetz — Java Streams, Part 3: Streams under the hood](https://developer.ibm.com/articles/j-java-streams-3-brian-goetz/)
+
 ## How try-with-resources closes resources
 
 <Diagram id="lang-try-with-resources" title={'How try-with-resources closes resources'} height={776} />
@@ -47,6 +49,8 @@ Resources in a `try (…)` header are initialised left to right and closed right
 **Read it like this:** Top to bottom in time. The red lifeline is the primary exception E1: it stays the exception being thrown while `b.close()` and then `a.close()` run, collecting E2 as a suppressed exception. The last band shows that your handlers only see E1 after both resources are closed.
 
 **Sources:** [JLS SE 25 §14.20.3 try-with-resources, §14.20.3.1 basic and §14.20.3.2 extended try-with-resources](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.3) · [Throwable.addSuppressed (Java SE 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html#addSuppressed(java.lang.Throwable))
+
+**Further reading:** [Dev.java — Catching and Handling Exceptions (try-with-resources and suppressed exceptions)](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#try-with-resources)
 
 ## How a lambda runs (invokedynamic and LambdaMetafactory)
 
@@ -58,6 +62,8 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 
 **Sources:** [LambdaMetafactory (Java SE 25 API) — linkage, capture, invocation](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/LambdaMetafactory.html) · [JVMS SE 25 §6.5 invokedynamic](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-6.html#jvms-6.5.invokedynamic) · [JVMS SE 25 §5.4.3.6 call site resolution](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.4.3.6) · [JLS SE 25 §15.27.4 run-time evaluation of lambda expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.27.4) · [OpenJDK InnerClassLambdaMetafactory.java at jdk-25+36 — hidden class, cached non-capturing instance](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/lang/invoke/InnerClassLambdaMetafactory.java) · [OpenJDK LambdaToMethod.java at jdk-25+36 — private synthetic lambda$ methods](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/jdk.compiler/share/classes/com/sun/tools/javac/comp/LambdaToMethod.java) · [JEP 280: Indify String Concatenation](https://openjdk.org/jeps/280) · [StringConcatFactory (Java SE 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/StringConcatFactory.html)
 
+**Further reading:** [Brian Goetz — Translation of Lambda Expressions](https://cr.openjdk.org/~briangoetz/lambda/lambda-translation.html)
+
 ## How a JDK dynamic proxy works
 
 <Diagram id="lang-dynamic-proxy" title={'How a JDK dynamic proxy works'} height={760} />
@@ -67,3 +73,5 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 **Read it like this:** Top to bottom: creating the proxy, a normal call going caller → proxy → handler → target and back, then the failure path, where the target's exception comes back wrapped and leaks out as `UndeclaredThrowableException` if the handler doesn't unwrap it. The violet card contrasts subclass proxies (CGLIB in Spring, Byte Buddy in Hibernate), which can proxy classes but not `final` ones.
 
 **Sources:** [Proxy (Java SE 25 API) — dispatch, restrictions, UndeclaredThrowableException](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/Proxy.html) · [InvocationHandler.invoke (Java SE 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/InvocationHandler.html#invoke(java.lang.Object,java.lang.reflect.Method,java.lang.Object%5B%5D)) · [Method.invoke (Java SE 25 API) — InvocationTargetException](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/Method.html#invoke(java.lang.Object,java.lang.Object...)) · [Spring Framework 7.1 reference — Proxying Mechanisms](https://docs.spring.io/spring-framework/reference/7.1/core/aop/proxying.html) · [Hibernate ORM 7.4 User Guide — hibernate.bytecode.provider](https://docs.hibernate.org/orm/7.4/userguide/html_single/)
+
+**Further reading:** [Heinz Kabutz — Dynamic Proxies in Java (JUG Switzerland talk)](https://www.youtube.com/watch?v=r43IH5Qhz_Q)

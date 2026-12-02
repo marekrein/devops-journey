@@ -18,6 +18,8 @@ Jakarta Persistence 3.2 gives every entity instance one of four states: new, man
 
 **Sources:** [Jakarta Persistence 3.2, 3.3 Entity Instance's Life Cycle](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1929) · [Jakarta Persistence 3.2, 3.3.7 Detached Entities](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1982) · [Jakarta Persistence 3.2, 3.3.7.1 Merging Detached Entity State](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a1983) · [Hibernate 7.4 Introduction, Persistence contexts](https://docs.hibernate.org/orm/7.4/introduction/html_single/#persistence-contexts) · [Hibernate 7.4 User Guide, Working with detached data](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-detach) · [Hibernate 7.4 User Guide, AUTO flush](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-auto) · [Hibernate 7.4 User Guide, Flush operation order](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-order)
 
+**Further reading:** [Vlad Mihalcea — A beginner's guide to entity state transitions with JPA and Hibernate](https://vladmihalcea.com/a-beginners-guide-to-jpa-hibernate-entity-state-transitions/) · [Vlad Mihalcea — How do persist and merge work in JPA](https://vladmihalcea.com/jpa-persist-and-merge/)
+
 ## How Hibernate flushes: dirty checking and the ActionQueue
 
 <Diagram id="data-flush-dirty-checking" title={'How Hibernate flushes: dirty checking and the ActionQueue'} height={733} />
@@ -27,6 +29,8 @@ Hibernate does not write when you call a setter or `persist()`. It keeps a snaps
 **Read it like this:** Read top to bottom: load, change in memory, the flush triggered by a query, then commit. Green arrows are the steps that trigger or perform the flush. Note that no SQL appears until the query.
 
 **Sources:** [Hibernate 7.4 Introduction, Flushing the session](https://docs.hibernate.org/orm/7.4/introduction/html_single/#flush) · [Hibernate 7.4 Introduction, Persistence contexts](https://docs.hibernate.org/orm/7.4/introduction/html_single/#persistence-contexts) · [Hibernate 7.4 Introduction, Using the bytecode enhancer](https://docs.hibernate.org/orm/7.4/introduction/html_single/#bytecode-enhancer) · [Hibernate 7.4 User Guide, AUTO flush](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-auto) · [Hibernate 7.4 User Guide, Flush operation order](https://docs.hibernate.org/orm/7.4/userguide/html_single/#flushing-order) · [Hibernate 7.4 User Guide, Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state) · [Hibernate 7.4 User Guide, JDBC batching](https://docs.hibernate.org/orm/7.4/userguide/html_single/#batch-jdbcbatch) · [Jakarta Persistence 3.2, 3.11.2 Queries and Flush Mode](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a4374)
+
+**Further reading:** [Vlad Mihalcea — A beginner's guide to Hibernate flush operation order](https://vladmihalcea.com/hibernate-facts-knowing-flush-operations-order-matters/) · [Vlad Mihalcea — How does AUTO flush strategy work in JPA and Hibernate](https://vladmihalcea.com/how-does-the-auto-flush-work-in-jpa-and-hibernate/) · [Vlad Mihalcea — The anatomy of Hibernate dirty checking mechanism](https://vladmihalcea.com/the-anatomy-of-hibernate-dirty-checking/)
 
 ## Lazy associations: proxies, N+1 and LazyInitializationException
 
@@ -38,6 +42,8 @@ A lazy association is a proxy or an unfetched collection wrapper. Its first use 
 
 **Sources:** [Hibernate 7.4 Introduction, Proxies and lazy fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#proxies-and-lazy-fetching) · [Hibernate 7.4 Introduction, Entity graphs and eager fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#entity-graph) · [Hibernate 7.4 Introduction, Association fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#association-fetching) · [Hibernate 7.4 Introduction, Batch fetching and subselect fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#batch-subselect-fetch) · [Hibernate 7.4 Introduction, Join fetching](https://docs.hibernate.org/orm/7.4/introduction/html_single/#join-fetch) · [Jakarta Persistence 3.2, 3.3.7.2 Detached Entities and Lazy Loading](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#detached-entities-and-lazy-loading) · [Jakarta Persistence 3.2, ManyToOne Annotation](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#manytoone-annotation)
 
+**Further reading:** [Vlad Mihalcea — N+1 query problem with JPA and Hibernate](https://vladmihalcea.com/n-plus-1-query-problem/) · [Vlad Mihalcea — The best way to handle the LazyInitializationException](https://vladmihalcea.com/the-best-way-to-handle-the-lazyinitializationexception/)
+
 ## @Version optimistic locking with two concurrent transactions
 
 <Diagram id="data-optimistic-locking" title={'@Version optimistic locking with two concurrent transactions'} height={645} />
@@ -47,6 +53,8 @@ With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and 
 **Read it like this:** Transactions A and B sit on either side of PostgreSQL. Follow the green UPDATE from A, then B's UPDATE, which waits. Red marks the conflict and the exception, and the dashed purple arrow is the retry in a new transaction.
 
 **Sources:** [Jakarta Persistence 3.2, 3.5.2 Entity Versions and Optimistic Locking](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a2059) · [Jakarta Persistence 3.2, 3.5.5 OptimisticLockException](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#optimisticlockexception) · [Hibernate 7.4 Introduction, Version attributes](https://docs.hibernate.org/orm/7.4/introduction/html_single/#version-attributes) · [Hibernate 7.4 Introduction, Optimistic and pessimistic locking](https://docs.hibernate.org/orm/7.4/introduction/html_single/#optimistic-and-pessimistic-locking) · [Hibernate 7.4 User Guide, Optimistic locking](https://docs.hibernate.org/orm/7.4/userguide/html_single/#locking-optimistic) · [PostgreSQL 18, Read Committed Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
+
+**Further reading:** [Vlad Mihalcea — Optimistic locking with JPA and Hibernate](https://vladmihalcea.com/optimistic-locking-version-property-jpa-hibernate/) · [Vlad Mihalcea — A beginner's guide to database locking and the lost update phenomena](https://vladmihalcea.com/a-beginners-guide-to-database-locking-and-the-lost-update-phenomena/)
 
 ## PostgreSQL 18 MVCC: row versions and snapshots
 
@@ -58,6 +66,8 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 
 **Sources:** [PostgreSQL 18, 13.1 Introduction (MVCC)](https://www.postgresql.org/docs/18/mvcc-intro.html) · [PostgreSQL 18, Read Committed Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED) · [PostgreSQL 18, Repeatable Read Isolation Level](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ) · [PostgreSQL 18, System Columns: xmin, xmax](https://www.postgresql.org/docs/18/ddl-system-columns.html#DDL-SYSTEM-COLUMNS-XMIN) · [PostgreSQL 18, Recovering Disk Space](https://www.postgresql.org/docs/18/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY) · [PostgreSQL 18, Heap-Only Tuples](https://www.postgresql.org/docs/18/storage-hot.html)
 
+**Further reading:** [Bruce Momjian — MVCC Unmasked](https://momjian.us/main/writings/pgsql/mvcc.pdf) · [Vlad Mihalcea — How does MVCC (Multi-Version Concurrency Control) work](https://vladmihalcea.com/how-does-mvcc-multi-version-concurrency-control-work/)
+
 ## HikariCP getConnection(): borrow, wait, return, retire
 
 <Diagram id="data-hikari-borrow" title={'HikariCP getConnection(): borrow, wait, return, retire'} height={850} />
@@ -67,3 +77,5 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 **Read it like this:** The top band is the fast path, the second band is the exhausted pool with its red timeout, and the third is `close()`. The dashed purple arrows at the bottom are the housekeeper retiring and replacing a connection.
 
 **Sources:** [HikariCP 7.1.0 README, Configuration](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/README.md) · [HikariCP 7.1.0, HikariPool.getConnection](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L152) · [HikariCP 7.1.0, HikariPool.createPoolEntry and MaxLifetimeTask](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L485) · [HikariCP 7.1.0, ConcurrentBag.borrow and requite](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/util/ConcurrentBag.java#L161) · [HikariCP 7.1.0, ProxyConnection.close](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/ProxyConnection.java#L240) · [HikariCP wiki, About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
+
+**Further reading:** [Brett Wooldridge — HikariCP: Down the Rabbit Hole](https://github.com/brettwooldridge/HikariCP/wiki/Down-the-Rabbit-Hole) · [Brett Wooldridge — HikariCP: About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)

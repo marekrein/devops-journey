@@ -18,6 +18,8 @@ The JVM specification defines six run-time data areas. Three belong to each thre
 
 **Sources:** [JVMS 25 — §2.5 Run-Time Data Areas](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html#jvms-2.5) · [JEP 122: Remove the Permanent Generation](https://openjdk.org/jeps/122) · [JEP 197: Segmented Code Cache](https://openjdk.org/jeps/197) · [The java command (JDK 25): -Xss, -XX:MaxMetaspaceSize, -XX:ReservedCodeCacheSize, -XX:+SegmentedCodeCache](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
 
+**Further reading:** [Thomas Stüfe — What is Metaspace?](https://stuefe.de/posts/metaspace/what-is-metaspace/) · [Aleksey Shipilёv — JVM Anatomy Quark #12: Native Memory Tracking](https://shipilev.net/jvm/anatomy-quarks/12-native-memory-tracking/) · [Aleksey Shipilёv — JVM Anatomy Quark #10: String.intern()](https://shipilev.net/jvm/anatomy-quarks/10-string-intern/)
+
 ## How the JVM initializes a class
 
 <Diagram id="jvm-class-init" title={'How the JVM initializes a class'} height={624} />
@@ -27,6 +29,8 @@ A class is initialized right before its first active use: `new`, a static method
 **Read it like this:** Follow the green main path from the trigger through the lock to `<clinit>`. Purple steps hold the init lock LC, green steps run with the lock released, orange boxes are early returns or waits, and the red lane is failure.
 
 **Sources:** [JLS 25 — §12.4.1 When Initialization Occurs](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.1) · [JLS 25 — §12.4.2 Detailed Initialization Procedure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.2) · [JVMS 25 — §5.5 Initialization](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.5) · [Class.forName (JDK 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html)
+
+**Further reading:** [Christian Wimmer — Everything You Never Wanted to Know about Java Class Initialization (JVMLS 2023)](https://inside.java/2023/09/04/java-class-initialization/) · [Error Prone — ClassInitializationDeadlock](https://errorprone.info/bugpattern/ClassInitializationDeadlock)
 
 ## How HotSpot allocates a new object
 
@@ -38,6 +42,8 @@ Almost every `new` is a pointer bump in the thread's own TLAB (thread-local allo
 
 **Sources:** [HotSpot GC Tuning Guide 25 — Garbage Collector Implementation](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html) · [HotSpot GC Tuning Guide 25 — G1: Heap Layout, Humongous Objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html) · [memAllocator.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/shared/memAllocator.cpp) · [threadLocalAllocBuffer.inline.hpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/shared/threadLocalAllocBuffer.inline.hpp) · [g1CollectedHeap.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1CollectedHeap.cpp) · [g1VMOperations.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1VMOperations.cpp) · [HotSpot Glossary — TLAB](https://openjdk.org/groups/hotspot/docs/HotSpotGlossary.html) · [The java command (JDK 25): -XX:+UseTLAB](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
 
+**Further reading:** [Aleksey Shipilёv — JVM Anatomy Quark #4: TLAB Allocation](https://shipilev.net/jvm/anatomy-quarks/4-tlab-allocation/) · [Thomas Schatzl — Heap Regions X-Large](https://tschatzl.github.io/2021/11/15/heap-regions-x-large.html)
+
 ## How G1's collection cycle works
 
 <Diagram id="jvm-g1-cycle" title={"How G1's collection cycle works"} height={265} />
@@ -47,6 +53,8 @@ G1 alternates between two phases. In the young-only phase, normal young GCs grad
 **Read it like this:** Read the main path left to right. Arrows looping back above it return to the young-only phase. Purple is the Cleanup decision, grey is abandoned marking, and red is the Full GC fallback.
 
 **Sources:** [HotSpot GC Tuning Guide 25 — Garbage-First (G1) Garbage Collector](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html) · [HotSpot GC Tuning Guide 25 — Garbage-First Garbage Collector Tuning](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-garbage-collector-tuning.html) · [g1Policy.cpp record_full_collection_end (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/g1/g1Policy.cpp)
+
+**Further reading:** [Thomas Schatzl — Concurrent Marking in G1](https://tschatzl.github.io/2022/08/04/concurrent-marking.html) · [Thomas Schatzl — What is... a Concurrent Undo Cycle](https://tschatzl.github.io/2023/09/28/concurrent-undo.html)
 
 ## How generational ZGC collects
 
@@ -58,6 +66,8 @@ ZGC does marking and relocation concurrently and stops application threads only 
 
 **Sources:** [JEP 439: Generational ZGC](https://openjdk.org/jeps/439) · [JEP 474: ZGC: Generational Mode by Default](https://openjdk.org/jeps/474) · [JEP 490: ZGC: Remove the Non-Generational Mode](https://openjdk.org/jeps/490) · [HotSpot GC Tuning Guide 25 — The Z Garbage Collector](https://docs.oracle.com/en/java/javase/25/gctuning/z-garbage-collector1.html) · [zGeneration.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zGeneration.cpp) · [zDriver.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zDriver.cpp) · [zPageAllocator.cpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/gc/z/zPageAllocator.cpp)
 
+**Further reading:** [Erik Österlund — Generational ZGC and Beyond (JVMLS 2023)](https://inside.java/2023/08/31/generational-zgc-and-beyond/)
+
 ## How tiered compilation moves a method between tiers
 
 <Diagram id="jvm-jit-tiers" title={'How tiered compilation moves a method between tiers'} height={244} />
@@ -67,3 +77,5 @@ HotSpot starts every method in the interpreter (tier 0). Hot methods are compile
 **Read it like this:** The main path runs left to right through tiers 0, 3 and 4, with the threshold predicates on the arrows (i = invocations, b = back-edges, each scaled by compiler load). The red box is deoptimization, and its arrow back to tier 0 restarts the cycle.
 
 **Sources:** [compilationPolicy.hpp — tier levels and threshold predicates (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compilationPolicy.hpp) · [compiler_globals.hpp — Tier3/Tier4 threshold defaults (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compiler_globals.hpp) · [deoptimization.hpp — deopt reasons and actions (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/runtime/deoptimization.hpp) · [dependencies.hpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/code/dependencies.hpp) · [HotSpot Glossary — deoptimization, OSR, uncommon trap](https://openjdk.org/groups/hotspot/docs/HotSpotGlossary.html) · [The java command (JDK 25): -XX:TieredStopAtLevel, -XX:-TieredCompilation](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
+
+**Further reading:** [Cesar Soares — How Tiered Compilation works in OpenJDK](https://devblogs.microsoft.com/java/how-tiered-compilation-works-in-openjdk/) · [Aleksey Shipilёv — JVM Anatomy Quark #29: Uncommon Traps](https://shipilev.net/jvm/anatomy-quarks/29-uncommon-traps/)

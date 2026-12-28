@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3894: resolving timer=60 through the ordered rule chain",
+    "output": "lc3894-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "timer in / colour out" },
+        "backend": { "label": "rule guard" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "first guard that holds wins" }
+  ],
+  "mainPath": ["in", "c0", "c30", "cred", "out"],
+  "nodes": [
+    { "id": "in", "lane": "main", "col": 0, "type": "external", "label": "input timer=60", "sublabel": "0 <= timer <= 1000" },
+    { "id": "c0", "lane": "main", "col": 1, "type": "backend", "label": "timer == 0?", "sublabel": "no → fall through" },
+    { "id": "c30", "lane": "main", "col": 2, "type": "backend", "label": "timer == 30?", "sublabel": "no → fall through" },
+    { "id": "cred", "lane": "main", "col": 3, "type": "backend", "label": "30 < 60 <= 90?", "sublabel": "yes → Red" },
+    { "id": "out", "lane": "main", "col": 4, "type": "external", "label": "output", "sublabel": "\"Red\"" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "in", "to": "c0" },
+    { "id": "e2", "from": "c0", "to": "c30", "label": "false" },
+    { "id": "e3", "from": "c30", "to": "cred", "label": "false" },
+    { "id": "e4", "from": "cred", "to": "out", "label": "true", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Order is load-bearing at the edges",
+      "items": [
+        "timer == 30 must be tested before the Red range",
+        "otherwise 30 leaks into (30, 90] and reads as Red"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Half-open range (30, 90]",
+      "items": [
+        "strictly greater than 30, up to and including 90",
+        "91 is the first Invalid above the range"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "First match returns",
+      "items": [
+        "60 fails both exact checks, lands in Red",
+        "no rule matched would fall through to \"Invalid\""
+      ]
+    }
+  ]
+}

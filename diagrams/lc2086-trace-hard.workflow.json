@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 2086: greedy scan on .H.H.HH.H. — right-first, reuse, and a left fallback",
+    "output": "lc2086-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Already fed (skip)" },
+        "backend": { "label": "Bucket placed" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "scan .H.H.HH.H. left to right" }
+  ],
+  "mainPath": ["h1", "h3", "h5", "h6", "h8"],
+  "nodes": [
+    { "id": "h1", "lane": "main", "col": 0, "type": "backend", "label": "i=1 H", "sublabel": "right 2 free → bucket@2", "tag": "buckets 1" },
+    { "id": "h3", "lane": "main", "col": 1, "type": "external", "label": "i=3 H", "sublabel": "left is B → fed", "tag": "buckets 1" },
+    { "id": "h5", "lane": "main", "col": 2, "type": "backend", "label": "i=5 H", "sublabel": "right is H → left@4", "tag": "buckets 2" },
+    { "id": "h6", "lane": "main", "col": 3, "type": "backend", "label": "i=6 H", "sublabel": "right 7 free → bucket@7", "tag": "buckets 3" },
+    { "id": "h8", "lane": "main", "col": 4, "type": "external", "label": "i=8 H", "sublabel": "left is B → fed", "tag": "buckets 3" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "h1", "to": "h3", "label": "bucket@2 feeds i=3" },
+    { "id": "e2", "from": "h3", "to": "h5" },
+    { "id": "e3", "from": "h5", "to": "h6" },
+    { "id": "e4", "from": "h6", "to": "h8", "label": "bucket@7 feeds i=8", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Right-first pays off twice",
+      "items": [
+        "bucket@2 also feeds i=3; bucket@7 also feeds i=8",
+        "Two placements cover four hamsters"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Left fallback at i=5",
+      "items": [
+        "Right cell (6) holds an H, so right is blocked",
+        "Only then does the bucket go left, to cell 4"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why order matters",
+      "items": [
+        "Left-first would place 4 buckets here",
+        "Right-first answer = 3"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3738: the join case wins on [1,-2,3,4,0,5] at i=4",
+    "output": "lc3738-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Array / result" },
+        "backend": { "label": "Bridge step" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "i = 4 replaces the 0 and joins both runs" }
+  ],
+  "mainPath": ["arrive", "left", "right", "join", "best"],
+  "nodes": [
+    { "id": "arrive", "lane": "main", "col": 0, "type": "external", "label": "i=4, replace 0", "sublabel": "pref 1,1,2,3,1,2", "tag": "best so far 4" },
+    { "id": "left", "lane": "main", "col": 1, "type": "backend", "label": "left = pref[3] = 3", "sublabel": "run −2,3,4 ends idx 3" },
+    { "id": "right", "lane": "main", "col": 2, "type": "backend", "label": "right = suff[5] = 1", "sublabel": "run 5 starts idx 5" },
+    { "id": "join", "lane": "main", "col": 3, "type": "backend", "label": "join both runs", "sublabel": "3 + 1 + 1 = 5" },
+    { "id": "best", "lane": "main", "col": 4, "type": "external", "label": "best = 5", "sublabel": "subarray idx 1–5" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "arrive", "to": "left" },
+    { "id": "e2", "from": "left", "to": "right" },
+    { "id": "e3", "from": "right", "to": "join", "label": "nums[3]=4 ≤ nums[5]=5" },
+    { "id": "e4", "from": "join", "to": "best", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Why the join wins",
+      "items": [
+        "Plain extend gives only 4 here",
+        "Replacing the 0 with a value in [4,5] bridges the two runs into one of length 5"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Negatives are ordinary",
+      "items": [
+        "The winning run −2,3,4,_,5 straddles a negative",
+        "≤ compares negatives like any other value — no special case"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Full result",
+      "items": [
+        "pref = 1,1,2,3,1,2 · suff = 1,3,2,1,2,1",
+        "answer = 5 (indices 1–5)"
+      ]
+    }
+  ]
+}

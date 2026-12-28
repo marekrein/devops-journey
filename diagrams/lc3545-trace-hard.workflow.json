@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3545: aabbccd, k=2 — the window cuts through a tie group",
+    "output": "lc3545-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Unused slots" },
+        "backend": { "label": "Deleted (rarest)" },
+        "frontend": { "label": "Kept (top k)" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "sorted freq · distinct=4 · remove distinct−k=2" }
+  ],
+  "mainPath": ["z", "d1", "d2", "k1", "k2"],
+  "nodes": [
+    { "id": "z", "lane": "main", "col": 0, "type": "external", "label": "idx 0..21", "sublabel": "zeros · unused letters", "tag": "skipped" },
+    { "id": "d1", "lane": "main", "col": 1, "type": "backend", "label": "idx 22 · freq 1", "sublabel": "the rare letter d", "tag": "DELETE +1" },
+    { "id": "d2", "lane": "main", "col": 2, "type": "backend", "label": "idx 23 · freq 2", "sublabel": "one of a / b / c", "tag": "DELETE +2" },
+    { "id": "k1", "lane": "main", "col": 3, "type": "frontend", "label": "idx 24 · freq 2", "sublabel": "one of a / b / c", "tag": "KEEP" },
+    { "id": "k2", "lane": "main", "col": 4, "type": "frontend", "label": "idx 25 · freq 2", "sublabel": "one of a / b / c", "tag": "KEEP · the k slots" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "z", "to": "d1", "label": "window [22, 24)" },
+    { "id": "e2", "from": "d1", "to": "d2", "label": "sum rarest", "variant": "emphasis" },
+    { "id": "e3", "from": "d2", "to": "k1", "label": "boundary" },
+    { "id": "e4", "from": "k1", "to": "k2" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "The cut splits a tie group",
+      "items": [
+        "Three letters share freq 2 (a, b, c)",
+        "One is deleted, two kept — which ones is irrelevant, the count is fixed"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Window bounds, not identities",
+      "items": [
+        "Sum idx [26−distinct, 26−k) = [22, 24)",
+        "An off-by-one here changes how many of the tied 2s you drop"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Result",
+      "items": [
+        "deletions = freq[22] + freq[23] = 1 + 2",
+        "answer = 3"
+      ]
+    }
+  ]
+}

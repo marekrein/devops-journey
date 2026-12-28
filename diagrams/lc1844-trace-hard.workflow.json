@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 1844: resolving s0u4w2 with a 0-shift and letters near z",
+    "output": "lc1844-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "String in / out" },
+        "backend": { "label": "Digit → letter" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "each digit shifts the letter before it" }
+  ],
+  "mainPath": ["in", "d1", "d3", "d5", "out"],
+  "nodes": [
+    { "id": "in", "lane": "main", "col": 0, "type": "external", "label": "input s0u4w2", "sublabel": "letters at even idx" },
+    { "id": "d1", "lane": "main", "col": 1, "type": "backend", "label": "idx1 '0'", "sublabel": "'s' + 0 = 's'" },
+    { "id": "d3", "lane": "main", "col": 2, "type": "backend", "label": "idx3 '4'", "sublabel": "'u' + 4 = 'y'" },
+    { "id": "d5", "lane": "main", "col": 3, "type": "backend", "label": "idx5 '2'", "sublabel": "'w' + 2 = 'y'" },
+    { "id": "out", "lane": "main", "col": 4, "type": "external", "label": "output", "sublabel": "ssuywy" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "in", "to": "d1", "label": "0-shift" },
+    { "id": "e2", "from": "d1", "to": "d3" },
+    { "id": "e3", "from": "d3", "to": "d5" },
+    { "id": "e4", "from": "d5", "to": "out", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "The 0-shift trap",
+      "items": [
+        "digit 0 adds nothing: 's' stays 's'",
+        "the result repeats a letter instead of advancing it"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Relative, not running",
+      "items": [
+        "each shift starts from the PREVIOUS letter",
+        "'u'+4 and 'w'+2 both land on 'y'"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Within bounds",
+      "items": [
+        "every shift stays ≤ 'z' — no wrap-around",
+        "output = ssuywy"
+      ]
+    }
+  ]
+}

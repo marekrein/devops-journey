@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3983: two-state scan on s=aab / t=axb, wildcard essential",
+    "output": "lc3983-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": { "label": "t-char step" },
+        "frontend": { "label": "s fully matched" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "m=3 · plain and replaced both start at 0" }
+  ],
+  "mainPath": ["t0", "t1", "t2"],
+  "nodes": [
+    { "id": "t0", "lane": "main", "col": 0, "type": "backend", "label": "t[0] = a", "sublabel": "use=plain+1=1 · keep=1", "tag": "replaced=1 · then plain→1" },
+    { "id": "t1", "lane": "main", "col": 1, "type": "backend", "label": "t[1] = x", "sublabel": "use=2 · keep(b≠x)=1", "tag": "replaced=2 · plain stuck 1" },
+    { "id": "t2", "lane": "main", "col": 2, "type": "frontend", "label": "t[2] = b", "sublabel": "use=2 · keep(b=b)=3", "tag": "replaced=3=m → true" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "t0", "to": "t1", "label": "max(use,keep)" },
+    { "id": "e2", "from": "t1", "to": "t2", "label": "wildcard spent on x", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Update order is the trap",
+      "items": [
+        "At t[0]=a, use reads the OLD plain (0) → 1",
+        "Advancing plain first would let one a count twice"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Which a is replaced",
+      "items": [
+        "First a matches plainly (plain→1)",
+        "The second a is the wildcard, spent on x at t[1]"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why the wildcard is essential",
+      "items": [
+        "plain never passes 1 → aab is NOT a subsequence of axb",
+        "replaced reaches m=3 → answer true"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+---
+title: "2086 — Minimum Number of Food Buckets to Feed the Hamsters"
+description: Feed every hamster with the fewest buckets by scanning left to right and placing each bucket to the right first, so one gap can serve two hamsters. Greedy and pattern-counting solutions, explained with diagrams.
+draft: false
+sidebar: { order: 2086, label: "2086 — Minimum Food Buckets" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "25 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Greedy placement with neighbour checks (like 605 Can Place Flowers)", "Why one exchange argument proves a greedy choice is safe"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2086, frames as frames2086 } from '../../../../components/traces/lc2086';
+import { pseudo as pseudo2086b, frames as frames2086b } from '../../../../components/traces/lc2086-b';
+
+**Medium**, tags: String, Dynamic Programming, Greedy. Original: [leetcode.com/problems/minimum-number-of-food-buckets-to-feed-the-hamsters](https://leetcode.com/problems/minimum-number-of-food-buckets-to-feed-the-hamsters/).
+
+## The challenge
+
+You get a string `hamsters` of `'H'` (a hamster) and `'.'` (an empty cell). You may place a bucket on any empty cell. A hamster is fed if a bucket sits directly to its left or its right. Return the **minimum** number of buckets so every hamster is fed, or `-1` if that is impossible.
+
+| `hamsters` | Answer | Why |
+|---|---|---|
+| `"H..H"` | `2` | one bucket for each hamster; no gap is shared |
+| `".H.H."` | `1` | one bucket in the middle feeds both |
+| `".HHH."` | `-1` | the middle `H` has an `H` on each side |
+
+Constraints: `1 <= hamsters.length <= 10^5`, each character is `'.'` or `'H'`. The 10^5 length rules out trying subsets of empty cells — the pass has to be O(n).
+
+## The idea
+
+A bucket is worth the most when it sits **between two hamsters**, feeding both. So when you settle a hamster, prefer to put its bucket on the **right**: everything to the left is already fed, so a left bucket helps nobody else, while a right bucket might also feed the next hamster. The branch order per hamster is: already fed, then right, then left, then give up.
+
+**Why right-first is safe.** Any solution that feeds the current hamster from the left can move that bucket to the right without unfeeding anyone, because every hamster further left is already fed. So the right-first choice is never worse — a clean exchange argument.
+
+**When it is impossible.** A hamster is stuck when neither neighbour is an empty cell. On the string itself that is exactly: the whole input is `"H"`, it starts with `"HH"`, it ends with `"HH"`, or it contains `"HHH"`.
+
+**The counting shortcut (Option B).** Rule out those impossible shapes, then note the worst case is one bucket per hamster. Every non-overlapping `H.H` lets two hamsters share one bucket, saving one. So the answer is `(number of H) − (non-overlapping H.H pairs)`.
+
+## How the logic flows
+
+Trace the greedy scan on `.H.H.HH.H.`, a string dense enough to force all three branches in one pass: a shared right bucket, an already-fed skip, and a **left fallback** when the right cell is taken by another hamster. Hamsters sit at indices `1, 3, 5, 6, 8`; the answer is `3`.
+
+| `i` | cell | action | `buckets` |
+|---|---|---|---|
+| 1 | `H` | right cell 2 is `'.'` → bucket@2 (also feeds i=3) | 1 |
+| 3 | `H` | left cell 2 is `'B'` → already fed, skip | 1 |
+| 5 | `H` | right cell 6 is `'H'` → blocked; left cell 4 free → bucket@4 | 2 |
+| 6 | `H` | right cell 7 is `'.'` → bucket@7 (also feeds i=8) | 3 |
+| 8 | `H` | left cell 7 is `'B'` → already fed, skip | 3 |
+
+<Diagram id="lc2086-trace-hard" title="2086: right-first, reuse, and a left fallback on .H.H.HH.H." static={false} height={420} />
+
+Two buckets each feed two hamsters (cell 2 covers 1 and 3; cell 7 covers 6 and 8), and the `H` at index 6 blocks the right cell of the hamster at index 5, forcing the one left placement. Left-first greedy would place `4` buckets on this string; right-first lands on `3`.
+
+## The solutions
+
+Two solutions, same answer: a greedy scan that marks placed buckets, and a shorter pattern-counting pass.
+
+### A — greedy placement, O(n)
+
+Copy the string to a `char[]` so a placed bucket can be marked `'B'` and seen by the next hamster. For each hamster, apply the branch order.
+
+```java
+public int minimumBuckets(String hamsters) {
+    char[] s = hamsters.toCharArray();           // mutable copy so a placed bucket can be marked 'B'
+    int n = s.length, buckets = 0;               // buckets = number placed so far
+    for (int i = 0; i < n; i++) {                // settle each hamster once, left to right
+        if (s[i] != 'H') continue;               // only hamsters need feeding
+        if (i > 0 && s[i - 1] == 'B') continue;      // already fed from the left
+        if (i + 1 < n && s[i + 1] == '.') {          // right first: it may feed the next hamster too
+            s[i + 1] = 'B';                      // mark it so the next hamster sees this bucket
+            buckets++;
+        } else if (i > 0 && s[i - 1] == '.') {   // fallback: only the left cell is free
+            s[i - 1] = 'B';
+            buckets++;
+        } else {
+            return -1;                           // no free neighbour either side -> impossible
+        }
+    }
+    return buckets;
+}
+```
+
+Step the greedy scan one hamster at a time — ▶ Play, or ◀ / Step ▶. The current hamster, each placed bucket (`B`), and the running count update together, like a debugger:
+
+<AlgoStepper id="step-2086-a" title="Option A — stepped" pseudo={pseudo2086} frames={frames2086} />
+
+### B — pattern counting, O(n)
+
+Rule out the impossible shapes on the raw string, count the hamsters, then subtract one per non-overlapping `H.H`.
+
+```java
+public int minimumBuckets(String hamsters) {
+    if (hamsters.equals("H") || hamsters.startsWith("HH")          // a lone H, or an H with no gap on its left...
+            || hamsters.endsWith("HH") || hamsters.contains("HHH")) {  // ...or right, or three in a row: unfeedable
+        return -1;
+    }
+    int count = 0;
+    for (int i = 0; i < hamsters.length(); i++) {   // worst case is one bucket per hamster,
+        if (hamsters.charAt(i) == 'H') count++;     // so start by counting the hamsters
+    }
+    int shared = 0;
+    for (int i = 0; i + 2 < hamsters.length(); i++) {   // i+2 keeps the 3-char "H.H" window in bounds
+        if (hamsters.startsWith("H.H", i)) {            // one bucket in the gap feeds both H's
+            shared++;
+            i += 2; // the second H is used up; the loop's i++ moves past it
+        }
+    }
+    return count - shared;                          // each shared pair saves exactly one bucket
+}
+```
+
+Step the counting pass — ▶ Play, or ◀ / Step ▶. Watch the hamster count climb, then each non-overlapping `H.H` (shown as `in`) knock one bucket off:
+
+<AlgoStepper id="step-2086-b" title="Option B — stepped" pseudo={pseudo2086b} frames={frames2086b} />
+
+## Traps
+
+- **Left before right.** Placing on the left first gives `2` for `".H.H."` instead of `1`. Right-first is what lets a gap be shared.
+- **Not marking the bucket.** The next hamster must see the bucket placed for the previous one; without the `'B'` mark the scan double-counts.
+- **Overlapping pairs.** `"H.H.H"` needs `2` buckets, not `1`: the middle hamster cannot belong to two shared pairs. Skip past the second `H` after each match.
+- **Boundary reads.** Check `i > 0` and `i + 1 < n` before looking at a neighbour, or you read off the ends of the array.
+
+## Verify
+
+Cross-check both solutions against a subset brute force on random strings of length ≤ 12 — the ties that shared gaps create are exactly where a flipped right/left preference or a missed `-1` shape breaks. Known answers to anchor on: `"H..H"` → `2`, `".H.H."` → `1`, `".HHH."` → `-1`, `"H"` → `-1`, `"."` → `0`, `"HH"` → `-1`, `".H."` → `1`, `"H.H.H"` → `2`, `"H.HH.H"` → `2`.
+
+<Aside type="tip" title="Which one to submit">
+A is the direct greedy and easiest to reason about with the exchange argument. B is shorter once you trust the `H.H` counting, but the impossible-shape checks are easy to get wrong — keep the four cases together.
+</Aside>
+
+## Done when
+
+- [ ] You can state the branch order at each hamster and why right-first is never worse.
+- [ ] You can list the four impossible shapes on the raw string.
+- [ ] You can explain why `"H.H.H"` is `2`, not `1`.
+- [ ] You can show how Option B's `(H count) − (H.H pairs)` lands on the same answer as the greedy scan.
+
+## Sources
+
+- [LeetCode 2086 — Minimum Number of Food Buckets to Feed the Hamsters](https://leetcode.com/problems/minimum-number-of-food-buckets-to-feed-the-hamsters/): statement, examples, constraints
+- [Can Place Flowers (605)](https://leetcode.com/problems/can-place-flowers/): greedy placement with the same neighbour checks
+- [Lemonade Change (860)](https://leetcode.com/problems/lemonade-change/): greedy where one choice keeps more options open
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

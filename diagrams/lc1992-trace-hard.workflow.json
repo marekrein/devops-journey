@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 1992: four rectangles of different shapes, one diagonal touch",
+    "output": "lc1992-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Grid" },
+        "backend": { "label": "Corner → rectangle" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "row-major scan reports each group at its top-left corner" }
+  ],
+  "mainPath": ["grid", "c1", "c2", "c3", "c4"],
+  "nodes": [
+    { "id": "grid", "lane": "main", "col": 0, "type": "external", "label": "grid 4×5", "sublabel": "4 rectangles" },
+    { "id": "c1", "lane": "main", "col": 1, "type": "backend", "label": "corner (0,0)", "sublabel": "1×2 bar → [0,0,0,1]" },
+    { "id": "c2", "lane": "main", "col": 2, "type": "backend", "label": "corner (0,3)", "sublabel": "3×1 col → [0,3,2,3]" },
+    { "id": "c3", "lane": "main", "col": 3, "type": "backend", "label": "corner (2,0)", "sublabel": "2×1 col → [2,0,3,0]" },
+    { "id": "c4", "lane": "main", "col": 4, "type": "backend", "label": "corner (3,4)", "sublabel": "1×1 → [3,4,3,4]" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "grid", "to": "c1" },
+    { "id": "e2", "from": "c1", "to": "c2", "label": "skip (0,1): left is 1" },
+    { "id": "e3", "from": "c2", "to": "c3", "label": "skip (1,3),(2,3): above 1" },
+    { "id": "e4", "from": "c3", "to": "c4", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Corner test skips interiors",
+      "items": [
+        "(0,1),(1,3),(2,3),(3,0) each have a 1 above or to the left",
+        "only 4 farmland cells start a fresh group"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Diagonal ≠ adjacent",
+      "items": [
+        "(3,4) touches the column's (2,3) only at a corner",
+        "diagonal contact is not adjacency, so it stays its own 1×1 group"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Result",
+      "items": [
+        "four shapes: 1×2, 3×1, 2×1, 1×1",
+        "[[0,0,0,1],[0,3,2,3],[2,0,3,0],[3,4,3,4]]"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+---
+title: "2256 — Minimum Average Difference"
+description: One running prefix sum and a total; the right sum is total minus the left, so a single pass finds the index with the smallest floored average gap.
+draft: false
+sidebar: { order: 2256, label: "2256 — Minimum Average Difference" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "20 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Prefix sum: the right-side sum is the total minus the running left sum", "Why 10^5 elements of value 10^5 overflow an int sum"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2256, frames as frames2256 } from '../../../../components/traces/lc2256';
+
+**Medium**, tags: Array, Prefix Sum. Original: [leetcode.com/problems/minimum-average-difference](https://leetcode.com/problems/minimum-average-difference/).
+
+## The challenge
+
+For each index `i` of `nums`, the **average difference** is the average of the first `i + 1` elements minus the average of the last `n − i − 1` elements, in absolute value, with **both averages rounded down**. The average of zero elements is `0`. Return the index with the smallest average difference; on a tie, the smallest index.
+
+| `nums` | Answer | Why |
+|---|---|---|
+| `[2,5,3,9,5,3]` | `3` | index 3 gives the smallest floored gap |
+| `[0]` | `0` | only one index; right part is empty |
+| `[4,2,0]` | `2` | gaps are `3, 3, 2`; the `2` at index 2 wins |
+
+Constraints: `1 <= nums.length <= 10^5`, `0 <= nums[i] <= 10^5`.
+
+## The idea
+
+A brute force re-sums both sides for every index: O(n²), about 10^10 steps at the limit — too slow. The fix is one observation: **the right sum is just `total − prefix`**, where `prefix` is the running left sum. So one pass computes the whole-array total, and a second pass walks `i` with a running `prefix`, reading both averages in O(1).
+
+**Why `long`.** The full sum reaches `10^5 × 10^5 = 10^10`, which overflows a 32-bit `int` after just 21 475 maximum-value elements. The total, the prefix and the averages all live in `long`.
+
+**The two details the statement spells out.** The last index has no right part, so its right average is `0` — guarding that also avoids a division by zero. And each average is floored **on its own** before the subtraction, so you cannot average the two averages together.
+
+**The tie rule.** Update the best index only on a **strictly smaller** diff. Using `<=` would return the last index of a tie instead of the first.
+
+## How the logic flows
+
+Trace `[4, 0, 3, 0, 5]`, whose `total = 12`. Each average floors independently, and the index is kept only when the diff is strictly smaller than the best so far — this input exercises the tie rule and shows flooring deciding a step mid-scan.
+
+| `i` | `prefix` | `left` | `right` | `diff` | best |
+|---|---|---|---|---|---|
+| 0 | 4 | `4 ÷ 1 = 4` | `8 ÷ 4 = 2` | 2 | best 2, idx 0 |
+| 1 | 4 | `4 ÷ 2 = 2` | `8 ÷ 3 = 2` | 0 | best 0, idx 1 |
+| 2 | 7 | `7 ÷ 3 = 2` | `5 ÷ 2 = 2` | 0 | tie — keep idx 1 |
+| 3 | 7 | `7 ÷ 4 = 1` | `5 ÷ 1 = 5` | 4 | no change |
+| 4 | 12 | `12 ÷ 5 = 2` | — (empty → 0) | 2 | no change |
+
+<Diagram id="lc2256-trace-hard" title="2256: the scan on [4, 0, 3, 0, 5], floors and a tie at diff 0" static={false} height={420} />
+
+Two things to watch. **The tie belongs to the earliest index**: `i = 1` and `i = 2` both reach `diff 0`, and the strict `<` keeps index 1 — `<=` would return index 2. And **each average floors on its own**: at `i = 3`, `left = 7 ÷ 4 = 1`, not 1.75, so the gap is a floored 4. The last index has an empty right part, so `right = 0` guards the division. The answer is index `1`.
+
+## The solutions
+
+One running prefix sum plus a total, in a single scan.
+
+```java
+public int minimumAverageDifference(int[] nums) {
+    int n = nums.length;
+    long total = 0;                                 // long: full sum can reach 10^10, overflows int
+    for (int x : nums) total += x;                  // one pass for the whole-array sum; right = total - left later
+
+    long prefix = 0, best = Long.MAX_VALUE;         // prefix = running left-sum; best = smallest diff found so far
+    int bestIndex = 0;                              // index that produced best
+    for (int i = 0; i < n; i++) {                   // i = last index included in the left part
+        prefix += nums[i];                          // extend left to include nums[i]; no re-summing (prefix-sum trick)
+        long left = prefix / (i + 1);               // i+1 elements on the left; integer division floors, as required
+        long right = i == n - 1 ? 0 : (total - prefix) / (n - i - 1); // last index: right part empty -> 0, avoids /0
+        long diff = Math.abs(left - right);         // each average floored separately, then subtracted
+        if (diff < best) { // strict: the first index wins a tie
+            best = diff;                            // record the new minimum
+            bestIndex = i;                          // and the index that achieved it
+        }
+    }
+    return bestIndex;                               // smallest diff, earliest index on ties
+}
+```
+
+Step through it yourself — ▶ Play or Step ▶ one iteration at a time:
+
+<AlgoStepper id="step-2256" title="Scan on [4,0,3,0,5] — stepped" pseudo={pseudo2256} frames={frames2256} />
+
+## Traps
+
+- **`int` sums.** A sum overflows past `2^31 − 1`, which 21 475 maximum-value elements already exceed. Use `long` for the total, the prefix and the averages.
+- **Division by zero** at the last index, where the right part is empty. Short-circuit to `0`.
+- **`<=` when updating the best.** It returns the last index of a tie instead of the first; keep the comparison strict.
+- **Averaging the averages.** Each average is floored separately, then subtracted — never combine them before flooring.
+
+## Verify
+
+- Examples: `[2,5,3,9,5,3]` → `3`, `[0]` → `0`.
+- Edge cases: `[0,0,0]` → `0` (tie everywhere, earliest index), `[4,2,0]` → `2`, and 10^5 elements all equal to 10^5 → `0` (exercises the overflow guard).
+- Cross-check against the O(n²) re-summing version on random short arrays.
+
+<Aside type="tip" title="The one subtraction">
+The whole optimisation is `right = total − prefix`. Once the total is known, the right-side sum costs a single subtraction instead of a second inner loop — that is the prefix-sum pattern in one line.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why `right = total − prefix` replaces the inner loop.
+- [ ] You can state why the sums need `long` and roughly when an `int` would overflow.
+- [ ] You can point to the last-index guard and say it prevents both a wrong average and a division by zero.
+- [ ] You can show what `<=` does to a tie and why strict `<` keeps the earliest index.
+
+## Sources
+
+- [LeetCode 2256 — Minimum Average Difference](https://leetcode.com/problems/minimum-average-difference/): statement, examples, constraints
+- [Find Pivot Index (724)](https://leetcode.com/problems/find-pivot-index/): the same left-sum-against-`total − left` split
+- [Number of Ways to Split Array (2270)](https://leetcode.com/problems/number-of-ways-to-split-array/): same split scan, also needs `long`
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

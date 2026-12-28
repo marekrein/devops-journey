@@ -1,0 +1,113 @@
+---
+title: "2301 — Match Substring After Replacement"
+description: Turn the mappings into a 128×128 boolean table, then slide every window; a position passes on equality or one legal replacement, breaking at the first failure.
+draft: false
+sidebar: { order: 2301, label: "2301 — Match Substring After Replacement" }
+runbook:
+  track: LeetCode
+  level: Advanced
+  time: "30 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Sliding-window substring matching with early exit", "Why upper case, lower case and digits force a full ASCII table, not an int[26]"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2301, frames as frames2301 } from '../../../../components/traces/lc2301';
+
+**Hard**, tags: Array, Hash Table, String, String Matching. Original: [leetcode.com/problems/match-substring-after-replacement](https://leetcode.com/problems/match-substring-after-replacement/).
+
+## The challenge
+
+Given `s` and `sub`, and a list of `mappings` where `[old, new]` lets you replace a character `old` of `sub` with `new`, return whether `sub` can be turned into a substring of `s`. Each character of `sub` may be replaced **at most once**. Characters are upper-case letters, lower-case letters and digits.
+
+| `s` | `sub` | mappings | Answer |
+|---|---|---|---|
+| `"fool3e7bar"` | `"leet"` | `e→3`, `t→7` | `true` |
+| `"fooleetbar"` | `"f00l"` | `o→0` | `false` (direction is one-way) |
+| `"abc"` | `"abc"` | none | `true` |
+
+Constraints: `1 <= sub.length <= s.length <= 5000`, up to 1000 mappings. There are at most 5000 start positions and each comparison is at most 5000 long, but `(n − k + 1) · k` peaks near 6.25 million — fine, as long as each character check is O(1).
+
+## The idea
+
+A position matches when `sub[j] == s[i + j]` **or** the pair `(sub[j], s[i + j])` is a legal replacement. Making that pair test O(1) is the whole trick: build a `boolean[128][128]` table where `allowed[old][new] = true` for each mapping. All characters are ASCII, so the character itself is the index. Then slide every window and break at the first position that neither matches nor is allowed.
+
+**Two restrictions the statement is strict about.** Replacement is **one-directional** — `o → 0` does not permit `0 → o` (that is why example 2 is `false`). And there is **no chaining**: `a → b` and `b → c` do not give `a → c`, because a character of `sub` is replaced at most once. Index the table as `[character of sub][character of s]`, never the other way round.
+
+**Why a full ASCII table, not `int[26]`.** Upper case, lower case and digits all occur, so `ch - 'a'` would go out of bounds. A `128 × 128` table covers the whole printable-ASCII range at O(1) cost.
+
+## How the logic flows
+
+Slide `sub = "code"` across `s = "codfc0d3"`, with mappings `o→0` and `e→3`. The first window is a **deep decoy** — three of four characters match before it fails — and the real match is a later window built entirely from digits. `n − k + 1 = 5` windows:
+
+| start | window | result |
+|---|---|---|
+| 0 | `codf` | `c o d` equal, then `e` vs `f` → **break at j=3** |
+| 1 | `odfc` | `c` vs `o` → break at j=0 |
+| 2 | `dfc0` | `c` vs `d` → break at j=0 |
+| 3 | `fc0d` | `c` vs `f` → break at j=0 |
+| 4 | `c0d3` | `c` eq · `o→0` map · `d` eq · `e→3` map → **j=4=k, true** |
+
+<Diagram id="lc2301-trace-hard" title="2301: sliding codfc0d3 for sub=code past a deep decoy" static={false} height={420} />
+
+Three things to notice. The decoy at start 0 is why the **early break** matters: without it you would compare all four positions of a window already doomed at `j = 3`. The win uses two mappings, so the table handles **digits** at O(1) alongside letters. And replacement is **one-way** — `allowed[o][0]` is set but `allowed[0][o]` is not — so a reversed window would never match. The answer is `true`, at start 4.
+
+## The solutions
+
+Build the table once, then scan every window with an early break.
+
+```java
+public boolean matchReplacement(String s, String sub, char[][] mappings) {
+    boolean[][] allowed = new boolean[128][128]; // allowed[old][new]
+    for (char[] m : mappings) allowed[m[0]][m[1]] = true; // char is its own ASCII index; direction is sub-char -> s-char only
+
+    int n = s.length(), k = sub.length();
+    for (int start = 0; start + k <= n; start++) {   // every window of length k; start+k<=n keeps it in bounds
+        int j = 0;
+        while (j < k) {
+            char have = sub.charAt(j), want = s.charAt(start + j); // have from sub, want the aligned char of s
+            if (have != want && !allowed[have][want]) break; // not equal and not a legal replacement -> window fails early
+            j++;                                     // this position is fine (equal, or one allowed swap of sub[j])
+        }
+        if (j == k) return true;                     // reached the end: whole window matched, sub fits here
+    }
+    return false;                                    // no window worked
+}
+```
+
+Step through it yourself — ▶ Play or Step ▶ one iteration at a time:
+
+<AlgoStepper id="step-2301" title="Sliding codfc0d3 for sub=code — stepped" pseudo={pseudo2301} frames={frames2301} />
+
+## Traps
+
+- **Direction.** Index the table as `[character of sub][character of s]`, never the other way round — that is what makes example 2 correctly `false`.
+- **Transitive closure.** Do not chain mappings; the statement forbids replacing a character twice.
+- **A 26-letter table.** Upper case, lower case and digits all occur; `ch - 'a'` goes out of bounds. Use the full ASCII table.
+- **No early exit.** Stop a window at its first mismatch; comparing to the end is wasted work.
+
+## Verify
+
+- Examples: `"fool3e7bar"` / `"leet"` with `e→3`, `t→7` → `true`; `"fooleetbar"` / `"f00l"` with `o→0` → `false`.
+- Edge cases: `sub` equal to `s` with no mappings → `true`; no mappings and no match → `false`; `sub` as long as `s`.
+- Cross-check against a version that scans the mapping list per character, on random strings over a 4-character alphabet.
+
+<Aside type="tip" title="Table vs map">
+A `128 × 128` boolean table is the fastest lookup here. If the alphabet were larger (full Unicode), swap it for a `Map<Character, Set<Character>>` — same O(1) check, O(M) memory instead of a fixed table.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the mappings become a `128 × 128` boolean table and how the character indexes itself.
+- [ ] You can say why replacement is one-directional and non-transitive, and point to the example each rule decides.
+- [ ] You can explain why `int[26]` is wrong for this alphabet.
+- [ ] You can show why the window breaks at the first failing position.
+
+## Sources
+
+- [LeetCode 2301 — Match Substring After Replacement](https://leetcode.com/problems/match-substring-after-replacement/): statement, examples, constraints
+- [Find the Index of the First Occurrence in a String (28)](https://leetcode.com/problems/find-the-index-of-the-first-occurrence-in-a-string/): the same window scan with plain equality
+- [Rotate String (796)](https://leetcode.com/problems/rotate-string/): substring search in disguise
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

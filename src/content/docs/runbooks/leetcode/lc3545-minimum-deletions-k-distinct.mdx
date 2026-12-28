@@ -1,0 +1,105 @@
+---
+title: "3545 — Minimum Deletions for At Most K Distinct Characters"
+description: A deletion only helps when a letter disappears entirely, so remove the distinct − k rarest letters whole. Count, sort, sum the smallest frequencies.
+draft: false
+sidebar: { order: 3545, label: "3545 — Minimum Deletions for At Most K Distinct Characters" }
+runbook:
+  track: LeetCode
+  level: Beginner
+  time: "15 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Frequency counting into an int[26]", "Why removing some occurrences of a letter never lowers the distinct count"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3545, frames as frames3545 } from '../../../../components/traces/lc3545';
+
+**Easy**, tags: Hash Table, String, Greedy, Sorting, Counting. Original: [leetcode.com/problems/minimum-deletions-for-at-most-k-distinct-characters](https://leetcode.com/problems/minimum-deletions-for-at-most-k-distinct-characters/).
+
+## The challenge
+
+Given a lowercase string `s` and an integer `k`, return the fewest characters to delete so that **at most `k` distinct letters** remain.
+
+| `s` | `k` | Answer | Why |
+|---|---|---|---|
+| `"abc"` | `2` | `1` | drop one whole letter, leaving two distinct |
+| `"aabb"` | `2` | `0` | already two distinct |
+| `"yyyzz"` | `1` | `2` | deleting one `z` changes nothing; remove both to drop a letter |
+
+Constraints: `1 <= s.length, k <= 16`. The input is tiny, so anything passes — the point is the reasoning.
+
+## The idea
+
+Deleting one `z` from `"yyyzz"` leaves `z` present, so the distinct count is unchanged. **A deletion only helps when a letter disappears completely.** So the real choice is which letters to remove entirely, and the count to remove is fixed: `distinct − k` (or none if that is not positive). Removing a letter costs its frequency, so remove the **rarest** ones — count, sort ascending, and sum the smallest frequencies.
+
+After sorting the `int[26]` frequency array, the leading entries are **zeros** for letters that never appear, then the real frequencies from rarest to most frequent. The letters to drop are the `distinct − k` rarest, which sit at indices `26 − distinct` up to (but not including) `26 − k`. If `k >= distinct` the range is empty and the answer is `0` — never negative.
+
+## How the logic flows
+
+Take `s = "aabbccd"` with `k = 2`: `freq` ties three letters at frequency 2 (`a`, `b`, `c`) plus a lone `d` at 1, so the window cuts **through** the tie group. `distinct = 4`, so drop `distinct − k = 2` letters. After sorting, the tail of the array is:
+
+| index | freq | letter | action |
+|---|---|---|---|
+| 0..21 | 0 | — | unused, skipped |
+| 22 | 1 | `d` | delete (`+1`) |
+| 23 | 2 | one of `a`/`b`/`c` | delete (`+2`) |
+| 24 | 2 | one of `a`/`b`/`c` | keep |
+| 25 | 2 | one of `a`/`b`/`c` | keep — the `k` slots |
+
+<Diagram id="lc3545-trace-hard" title="3545: the window cuts through a tie group, k = 2" static={false} height={420} />
+
+The window is `[26 − distinct, 26 − k) = [22, 24)`, summing `freq[22] + freq[23] = 1 + 2 = 3`. Of the three letters tied at frequency 2, one is deleted and two are kept — **which ones is irrelevant, the count is fixed**, and that is exactly why sorting (not identity) is enough. An off-by-one in the window bounds would drop a different number of the tied 2s and change the answer.
+
+## The solutions
+
+Count into a fixed array, sort, and sum the rarest window.
+
+```java
+public int minDeletion(String s, int k) {
+    int[] freq = new int[26];                       // frequency bucket per lowercase letter
+    for (char ch : s.toCharArray()) freq[ch - 'a']++; // ch - 'a' maps a..z to 0..25
+    Arrays.sort(freq); // zeros first, then the rarest letters
+
+    int distinct = 0;
+    for (int f : freq) if (f > 0) distinct++;        // count letters that actually occur
+
+    int deletions = 0;                               // only fully removing a letter lowers the distinct count
+    for (int i = 26 - distinct; i < 26 - k; i++) deletions += freq[i]; // sum the (distinct - k) rarest; skip trailing zeros
+    return deletions;                                // k >= distinct -> empty range -> 0, never negative
+}
+```
+
+Step through it yourself — ▶ Play or Step ▶ one iteration at a time:
+
+<AlgoStepper id="step-3545" title="Rarest-window sum on aabbccd, k=2 — stepped" pseudo={pseudo3545} frames={frames3545} />
+
+## Traps
+
+- **Partial deletions.** Removing some occurrences of a letter never lowers the distinct count — only whole letters count.
+- **Summing from index 0.** After sorting, the first entries are zeros for unused letters. Start the sum at index `26 − distinct`.
+- **`k` larger than the number of distinct letters.** The range is empty and the answer is `0`, not negative.
+
+## Verify
+
+- Examples: `"abc"`, 2 → `1`; `"aabb"`, 2 → `0`; `"yyyzz"`, 1 → `2`.
+- Edge cases: `"aaaa"`, 1 → `0`; `"aabbbc"`, 1 → `3`; `"aabbbc"`, 2 → `1`.
+- Cross-check against a keep-subset brute force on random strings (works because there are at most 16 distinct letters).
+
+<Aside type="tip" title="The mirror problem">
+[1481. Least Number of Unique Integers after K Removals](https://leetcode.com/problems/least-number-of-unique-integers-after-k-removals/) is the same count-and-sort from the other direction — there you spend a deletion budget to erase as many whole values as possible.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why a partial deletion never lowers the distinct count.
+- [ ] You can state why the summed window starts at `26 − distinct`, not `0`.
+- [ ] You can say what happens when `k >= distinct` and why the answer stays `0`.
+
+## Sources
+
+- [LeetCode 3545 — Minimum Deletions for At Most K Distinct Characters](https://leetcode.com/problems/minimum-deletions-for-at-most-k-distinct-characters/): statement, examples, constraints
+- [Least Number of Unique Integers after K Removals (1481)](https://leetcode.com/problems/least-number-of-unique-integers-after-k-removals/): the mirror problem, same count-and-sort
+- [Sort Characters By Frequency (451)](https://leetcode.com/problems/sort-characters-by-frequency/): frequency counting plus sorting
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

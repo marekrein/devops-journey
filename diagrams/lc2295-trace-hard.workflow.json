@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 2295: re-key chain on [4,1,7,3] where 7 and 5 each leave and return",
+    "output": "lc2295-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Array + map state" },
+        "backend": { "label": "One operation" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "apply ops [7→5] [4→7] [5→4] [7→5]" }
+  ],
+  "mainPath": ["s0", "o1", "o2", "o3", "o4"],
+  "nodes": [
+    { "id": "s0", "lane": "main", "col": 0, "type": "external", "label": "start [4,1,7,3]", "sublabel": "map 4:0 1:1 7:2 3:3" },
+    { "id": "o1", "lane": "main", "col": 1, "type": "backend", "label": "op 7→5 · i=2", "sublabel": "nums [4,1,5,3]", "tag": "7 leaves" },
+    { "id": "o2", "lane": "main", "col": 2, "type": "backend", "label": "op 4→7 · i=0", "sublabel": "nums [7,1,5,3]", "tag": "7 returns" },
+    { "id": "o3", "lane": "main", "col": 3, "type": "backend", "label": "op 5→4 · i=2", "sublabel": "nums [7,1,4,3]", "tag": "4 returns" },
+    { "id": "o4", "lane": "main", "col": 4, "type": "external", "label": "op 7→5 · i=0", "sublabel": "nums [5,1,4,3]", "tag": "answer" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "s0", "to": "o1" },
+    { "id": "e2", "from": "o1", "to": "o2", "label": "find 4" },
+    { "id": "e3", "from": "o2", "to": "o3", "label": "find 5" },
+    { "id": "e4", "from": "o3", "to": "o4", "label": "find 7", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Index 2 re-keyed twice",
+      "items": [
+        "7 → 5 → 4 all land at slot 2",
+        "The map must follow every write"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Values come back",
+      "items": [
+        "7 leaves at op1, returns at op2, leaves at op4",
+        "5 arrives at op1, leaves at op3, returns at op4"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Only the re-key resolves it",
+      "items": [
+        "op4 looks up 7 — placed by op2, not original",
+        "Final array = [5,1,4,3]"
+      ]
+    }
+  ]
+}

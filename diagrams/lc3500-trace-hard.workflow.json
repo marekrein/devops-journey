@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3500: filling dp[] for [4,1,3,2,5] / [2,5,1,4,3], k=3",
+    "output": "lc3500-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": { "label": "dp cell" },
+        "frontend": { "label": "answer" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "prefNums=[0,4,5,8,10,15] · prefCost=[0,2,7,8,12,15]" }
+  ],
+  "mainPath": ["j1", "j2", "j3", "j4", "j5"],
+  "nodes": [
+    { "id": "j1", "lane": "main", "col": 0, "type": "backend", "label": "dp[1]", "sublabel": "l=0: 53", "tag": "→ 53" },
+    { "id": "j2", "lane": "main", "col": 1, "type": "backend", "label": "dp[2]", "sublabel": "min(80, 117)", "tag": "→ 80 · l=0" },
+    { "id": "j3", "lane": "main", "col": 2, "type": "backend", "label": "dp[3]", "sublabel": "min(109,140,112)", "tag": "→ 109 · l=0" },
+    { "id": "j4", "lane": "main", "col": 3, "type": "backend", "label": "dp[4]", "sublabel": "min(165,192,154,170)", "tag": "→ 154 · l=2 wins" },
+    { "id": "j5", "lane": "main", "col": 4, "type": "frontend", "label": "dp[5]", "sublabel": "min(270,287,224,235,208)", "tag": "→ 208 · l=4" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "j1", "to": "j2", "label": "last piece l..j−1" },
+    { "id": "e2", "from": "j2", "to": "j3" },
+    { "id": "e3", "from": "j3", "to": "j4", "label": "interior l beats l=0", "variant": "emphasis" },
+    { "id": "e4", "from": "j4", "to": "j5" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Why an interior split wins",
+      "items": [
+        "dp[4] picks l=2 (154) over l=0 (165) and l=3 (170)",
+        "The k-term rewards starting a new piece where the cost-suffix is cheap"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Piece index is gone",
+      "items": [
+        "k·i is re-attributed to each start: k·(prefCost[n]−prefCost[l])",
+        "So dp state is position only → O(n²)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Result",
+      "items": [
+        "Winning split: [4,1] [3,2] [5]",
+        "answer = 208 (56 + 80 + 72)"
+      ]
+    }
+  ]
+}

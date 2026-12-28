@@ -1,0 +1,127 @@
+---
+title: "3872 — Longest Arithmetic Sequence After Changing At Most One Element"
+description: Treat each index as a bridge that glues a left arithmetic run onto a right one, but only when the midpoint lands on an integer common difference. Linear left/right prefix solution, explained with diagrams.
+draft: false
+sidebar: { order: 3872, label: "3872 — Longest Arithmetic Sequence" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "30 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Prefix/suffix run lengths of equal differences (413 Arithmetic Slices)", "The bridge idea from 3738 — a replaced index joins what ends before it to what starts after it"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3872, frames as frames3872 } from '../../../../components/traces/lc3872';
+
+**Medium**, tags: Array, Dynamic Programming, Enumeration. Original: [leetcode.com/problems/longest-arithmetic-sequence-after-changing-at-most-one-element](https://leetcode.com/problems/longest-arithmetic-sequence-after-changing-at-most-one-element/).
+
+## The challenge
+
+You get an integer array `nums`. You may replace **at most one** element with any integer, then pick a contiguous subarray whose consecutive differences are all equal (an arithmetic run). Return the maximum length of such a subarray.
+
+| `nums` | Answer | Why |
+|---|---|---|
+| `[9,7,5,10,1]` | `5` | `9,7,5` has diff `−2`; replace `10` with `3` and `1` fits too |
+| `[1,2,6,7]` | `3` | replace one element to make a run of three |
+
+Constraints: `4 <= nums.length <= 10^5`, `1 <= nums[i] <= 10^5`. Any two elements already form an arithmetic run, so the answer is at least `2` before any change and at least `3` with one. The 10^5 length means O(n).
+
+## The idea
+
+Treat the replaced index `i` as a **bridge** between the arithmetic run that ends at `i − 1` and the one that starts at `i + 1`. The bridge value must sit exactly halfway between its two neighbours, so the common difference is forced: `d = (nums[i+1] − nums[i−1]) / 2`, and that only works when the gap is **even**.
+
+Precompute two arrays in one pass each:
+
+- `left[i]` — length of the longest arithmetic run **ending** at `i`.
+- `right[i]` — length of the longest arithmetic run **starting** at `i`.
+
+Then for every index `i` as the replaced cell, weigh four candidates: keep it (`left[i]`), prolong the left run (`left[i−1] + 1`), prolong the right run (`right[i+1] + 1`), or — when the parity gate passes — the two-sided join `l + 1 + r`. A side only brings its whole run along if that run's difference already equals `d`; otherwise just the single neighbour joins (so the fallback is `1`, never `0`).
+
+## How the logic flows
+
+Work the join at `i = 3` on `[19,16,13,99,7,4,1]`, with the two run arrays prefilled. This is a non-monotonic case that bridges a full run on *each* side, with a negative common difference and a spike at the replaced index. The answer is `7`.
+
+`left  = [1, 2, 3, 2, 2, 2, 3]`  ·  `right = [3, 2, 2, 2, 3, 2, 1]`
+
+| step | at `i = 3` | result |
+|---|---|---|
+| gap parity | `nums[4] − nums[2] = 7 − 13 = −6`, even | `d = −6 / 2 = −3` |
+| left side | run `19,16,13` has diff `−3` = d | `l = left[2] = 3` |
+| right side | run `7,4,1` has diff `−3` = d | `r = right[4] = 3` |
+| candidate | `l + 1 + r` | `3 + 1 + 3 = 7` |
+
+<Diagram id="lc3872-trace-hard" title="3872: a two-sided join where both runs come along, on [19,16,13,99,7,4,1]" static={false} height={420} />
+
+Replacing `99` with `13 + (−3) = 10` turns the array into `19,16,13,10,7,4,1` — one arithmetic run of length `7`. The longest run that already exists is only `3`, and the one-sided extensions reach `4`; only the two-sided join, carrying **both** runs, reaches the full length. The parity gate is load-bearing: an odd gap would leave `d` non-integer and kill the join.
+
+## The solution
+
+One pass to fill `left`, one to fill `right`, one to weigh the four candidates at every index.
+
+```java
+public int longestArithmetic(int[] nums) {
+    int n = nums.length;
+    int[] left = new int[n], right = new int[n];   // left[i]/right[i]: longest AP run ending/starting at i
+    left[0] = 1;                                    // one element is a trivial run of length 1
+    left[1] = 2;                                    // any two elements already form an AP
+    for (int i = 2; i < n; i++) {
+        left[i] = nums[i] - nums[i - 1] == nums[i - 1] - nums[i - 2] ? left[i - 1] + 1 : 2;  // same diff extends the run; else a fresh run of 2
+    }
+    right[n - 1] = 1;                               // mirror image, filled from the right end
+    right[n - 2] = 2;
+    for (int i = n - 3; i >= 0; i--) {
+        right[i] = nums[i + 1] - nums[i] == nums[i + 2] - nums[i + 1] ? right[i + 1] + 1 : 2;  // forward diff matches the next one
+    }
+
+    int best = 2;                                   // two elements always qualify, before any change
+    for (int i = 0; i < n; i++) { // i is the replaced index
+        best = Math.max(best, left[i]);                         // change nothing near i: run ending at i
+        if (i > 0) best = Math.max(best, left[i - 1] + 1);      // replace nums[i] to prolong the left run by one
+        if (i + 1 < n) best = Math.max(best, right[i + 1] + 1); // or to prolong the right run by one
+        if (i > 0 && i + 1 < n && (nums[i + 1] - nums[i - 1]) % 2 == 0) {  // bridge both sides: midpoint must be an integer
+            int d = (nums[i + 1] - nums[i - 1]) / 2;            // the only diff that puts nums[i] exactly halfway
+            int l = i >= 2 && nums[i - 1] - nums[i - 2] == d ? left[i - 1] : 1;  // left run joins only if its diff is d, else just the neighbour (1)
+            int r = i + 2 < n && nums[i + 2] - nums[i + 1] == d ? right[i + 1] : 1;  // same test on the right side, independently
+            best = Math.max(best, l + 1 + r);                   // l left + replaced cell + r right
+        }
+    }
+    return best;
+}
+```
+
+Walk the candidate loop index by index — ▶ Play, or ◀ / Step ▶. The current index in `nums`, the `left`/`right` run lengths, and `best` update together; watch `best` jump to `7` only at the two-sided join on `i = 3`:
+
+<AlgoStepper id="step-3872" title="Candidate loop on [19,16,13,99,7,4,1], stepped" pseudo={pseudo3872} frames={frames3872} />
+
+## Traps
+
+- **Skipping the parity check.** `[1,2,3,9,6,7,8]` gives `4`, not `7`: the bridge between `3` and `6` would need `4.5`, not an integer.
+- **Dropping a neighbour whose run has another difference.** The neighbour still joins on its own, which is why the fallback is `1` and not `0`.
+- **Comparing the two sides against each other.** Each side is tested against `d` independently — one can join with its full run while the other joins with a single element.
+- **Starting `left[1]` at `1`.** Two elements always form an arithmetic run, so it is `2`.
+
+## Verify
+
+Cross-check against a brute force (for each subarray, try each index as the replaced one) on random arrays of length 4 to 10 with values 1 to 7 — the narrow value range forces the parity ties that break a sloppy join. Anchors: `[9,7,5,10,1]` → `5`; `[1,2,6,7]` → `3`; `[1,1,1,1]` → `4`; `[1,2,4,8]` → `3`; `[1,2,3,5,5,6,7]` → `7`; `[1,2,3,9,6,7,8]` → `4`.
+
+<Aside type="note" title="The bridge, one level simpler">
+The same shape without the parity gate is [3738 — Longest Non-Decreasing Subarray After Replacing At Most One Element](https://leetcode.com/problems/longest-non-decreasing-subarray-after-replacing-at-most-one-element/). There the replaced value just has to be ≥ one side and ≤ the other; here it must land on an exact integer midpoint, which is why the gap has to be even.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the bridge forces `d = (nums[i+1] − nums[i−1]) / 2` and why the gap must be even.
+- [ ] You can list the four candidates weighed at each index.
+- [ ] You can say why a side's fallback is `1`, not `0`.
+- [ ] You can trace `[9,7,5,10,1]` at `i = 3` and land on `l + 1 + r = 5`.
+
+## Sources
+
+- [LeetCode 3872 — Longest Arithmetic Sequence After Changing At Most One Element](https://leetcode.com/problems/longest-arithmetic-sequence-after-changing-at-most-one-element/): statement, examples, constraints
+- [Longest Non-Decreasing Subarray After Replacing At Most One Element (3738)](https://leetcode.com/problems/longest-non-decreasing-subarray-after-replacing-at-most-one-element/): the simpler bridge
+- [Arithmetic Slices (413)](https://leetcode.com/problems/arithmetic-slices/): run lengths of equal differences
+- [Can Make Arithmetic Progression From Sequence (1502)](https://leetcode.com/problems/can-make-arithmetic-progression-from-sequence/)
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

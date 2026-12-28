@@ -1,0 +1,126 @@
+---
+title: "2088 — Count Fertile Pyramids in a Land"
+description: Count every pyramid and inverse pyramid by finding the tallest at each apex with a grid DP where a cell depends on the three cells directly below it. One pass twice — upright, then on the row-reversed grid — explained with diagrams.
+draft: false
+sidebar: { order: 2088, label: "2088 — Count Fertile Pyramids" }
+runbook:
+  track: LeetCode
+  level: Advanced
+  time: "40 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Grid DP where a cell reads its neighbours below (221 Maximal Square)", "Why 'largest shape per cell, then sum' counts every sub-shape once"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2088, frames as frames2088 } from '../../../../components/traces/lc2088';
+
+**Hard**, tags: Array, Dynamic Programming, Matrix. Original: [leetcode.com/problems/count-fertile-pyramids-in-a-land](https://leetcode.com/problems/count-fertile-pyramids-in-a-land/).
+
+## The challenge
+
+You get an `m × n` binary grid; `1` is fertile. A **pyramid** has an apex on top and widens by one cell on each side per row going down; an **inverse pyramid** is the same shape upside down. Both need at least 2 rows and only fertile cells. Return the total number of pyramids plus inverse pyramids.
+
+| `grid` | Answer | Why |
+|---|---|---|
+| `[[0,1,1,0],[1,1,1,1]]` | `2` | one pyramid, apex `(0,1)`; one inverse, apex `(1,1)` |
+| `[[1,1,1],[1,1,1]]` | `2` | one upright, one inverse |
+| the 4 × 5 example | `13` | from the problem statement |
+
+Constraints: `1 <= m, n <= 1000`, `1 <= m·n <= 10^5`, each cell `0` or `1`. 10^5 cells means aim for O(m·n) — checking every cell of every candidate pyramid is too slow.
+
+## The idea
+
+Fix one apex. If the **tallest** pyramid there has height `h`, then heights `2, 3, …, h` are all valid, so that apex contributes `h − 1`. The problem reduces to: tallest pyramid per apex, then sum `h − 1`.
+
+**The recurrence.** A pyramid of height `h` at `(r, c)` is the apex plus two pyramids of height `h − 1` with apexes at `(r+1, c−1)` and `(r+1, c+1)` — and the cell directly below must be fertile too. So `dp[r][c] = 1 + min(dp[r+1][c−1], dp[r+1][c], dp[r+1][c+1])`. The `dp[r+1][c]` term is what forces the directly-below cell fertile; the two diagonals alone would not. Barren cells, the last row, and the edge columns are height `1` and can't widen.
+
+**Two passes.** Inverse pyramids are just upright pyramids on the grid with its **rows reversed**. Run the same count twice and add. Fill rows bottom-up and keep only two rolling rows, so the space is O(n).
+
+## How the logic flows
+
+Work an **irregular** grid bottom-up — one whose top-to-bottom asymmetry makes the upright pass top out at height 2 while the inverse pass finds a height-3 apex, so the two passes contribute different amounts. The apex can only be as tall as its weakest supporting neighbour, plus one. Grid (`.` = barren):
+
+```text
+. 1 1 1 .
+1 1 1 1 1
+. 1 1 1 .
+. . 1 . .
+```
+
+| pass | `dp` rows (top → bottom) | apex contributions | subtotal |
+|---|---|---|---|
+| upright | `[0,2,2,2,0]` / `[1,1,2,1,1]` / `[0,1,1,1,0]` / `[0,0,1,0,0]` | three height-2 apexes on row 0, one on row 1 | `4` |
+| inverse | `[0,0,3,0,0]` / `[0,2,2,2,0]` / `[1,1,2,1,1]` / `[0,1,1,1,0]` | a height-3 apex (contributes `2`) plus four height-2 | `6` |
+
+<Diagram id="lc2088-trace-hard" title="2088: an irregular grid where the inverse pass outcounts the upright one" static={false} height={420} />
+
+The height-3 apex (the bottom tip, `(3,2)`) contributes `3 − 1 = 2` by itself — heights 2 and 3 are both valid there. Because the grid is not symmetric, dropping the inverse pass would lose `6` of the `10`, not half. The answer is `4 + 6 = 10`.
+
+## The solution
+
+`countPyramids` runs `countApexOnTop` on the grid and again on the row-reversed grid. The inner pass is the bottom-up grid DP with two rolling rows.
+
+```java
+public int countPyramids(int[][] grid) {
+    int m = grid.length;
+    int[][] flipped = new int[m][];
+    for (int r = 0; r < m; r++) flipped[r] = grid[m - 1 - r]; // row references, no cell copy
+    return countApexOnTop(grid) + countApexOnTop(flipped);   // upright pyramids + inverse (= upright on the row-reversed grid)
+}
+
+private int countApexOnTop(int[][] g) {
+    int m = g.length, n = g[0].length, total = 0;
+    int[] below = new int[n], current = new int[n];          // only the row below matters -> two rolling rows, O(n) space
+    for (int r = m - 1; r >= 0; r--) {                       // bottom-up: an apex's height depends on the row beneath it
+        for (int c = 0; c < n; c++) {
+            if (g[r][c] == 0) {
+                current[c] = 0;                              // barren cell: no pyramid can apex here
+            } else if (r == m - 1 || c == 0 || c == n - 1) {
+                current[c] = 1;                              // last row or edge column can't widen downward: height 1
+            } else {
+                current[c] = 1 + Math.min(below[c], Math.min(below[c - 1], below[c + 1]));  // limited by the 3 cells below; below[c] forces the directly-below cell fertile
+            }
+            if (current[c] > 1) total += current[c] - 1;     // heights 2..h all valid at this apex; height 1 isn't a pyramid
+        }
+        int[] swap = below;                                  // roll current down into below for the next row up
+        below = current;
+        current = swap;                                      // reuse the old array, no reallocation
+    }
+    return total;
+}
+```
+
+Step the grid DP bottom-up, both passes — ▶ Play, or ◀ / Step ▶. Each frame marks the current apex, the three cells below it that feed `1 + min`, and the running `count`; the inverse pass runs the same DP on the row-reversed grid:
+
+<AlgoStepper id="step-2088" title="Pyramid DP (upright, then inverse), stepped" pseudo={pseudo2088} frames={frames2088} />
+
+## Traps
+
+- **Counting height 1.** A single cell is not a pyramid; add `dp − 1`, not `dp`.
+- **Border columns.** `c − 1` and `c + 1` must exist; treat the first and last column as base cases of height `1`.
+- **Forgetting the inverse pass**, or flipping columns instead of rows.
+- **Copying the grid to flip it.** Reversing the row **references** is enough — no cell copy.
+
+## Verify
+
+Cross-check against a brute force (for each apex and height, check every cell) on random grids up to 7 × 9. Anchors: `[[0,1,1,0],[1,1,1,1]]` → `2`, `[[1,1,1],[1,1,1]]` → `2`, the 4 × 5 example → `13`, `[[1]]` → `0`, `[[1,1,1]]` → `0` (one row), a 3 × 3 grid of ones → `4`.
+
+<Aside type="tip" title="Why the three-way min, not just the diagonals">
+For height 2 the cell directly below the apex must itself be fertile. The two diagonal `dp` values can both be ≥ 1 while that middle cell is barren, so `dp[r+1][c]` has to be in the `min` — it is the term that guarantees the pyramid has a solid base directly under its apex.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the tallest pyramid of height `h` at an apex contributes `h − 1`.
+- [ ] You can write the recurrence and say what each of the three `min` terms guards.
+- [ ] You can explain why inverse pyramids are the same pass on the row-reversed grid.
+- [ ] You can trace `[[1,1,1],[1,1,1]]` and land on `2`.
+
+## Sources
+
+- [LeetCode 2088 — Count Fertile Pyramids in a Land](https://leetcode.com/problems/count-fertile-pyramids-in-a-land/): statement, examples, constraints
+- [Maximal Square (221)](https://leetcode.com/problems/maximal-square/): `1 + min` of three neighbours
+- [Count Square Submatrices with All Ones (1277)](https://leetcode.com/problems/count-square-submatrices-with-all-ones/): the same "largest shape per cell, then sum" counting idea
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

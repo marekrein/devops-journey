@@ -1,0 +1,129 @@
+---
+title: "1844 — Replace All Digits with Characters"
+description: Each digit at an odd index becomes the letter that many places after the letter before it. Two facts — a char is a number, and ch − '0' is a digit's value — make it a one-liner.
+draft: false
+sidebar: { order: 1844, label: "1844 — Replace All Digits with Characters" }
+runbook:
+  track: LeetCode
+  level: Beginner
+  time: "15 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["char arithmetic: 'a' + 1 is 'b'", "A digit char's value is ch − '0'"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo1844, frames as frames1844 } from '../../../../components/traces/lc1844';
+
+**Easy**, tags: String. Original: [leetcode.com/problems/replace-all-digits-with-characters](https://leetcode.com/problems/replace-all-digits-with-characters/).
+
+## The challenge
+
+`s` has letters at even indices and digits at odd indices. Replace every digit `s[i]` with `shift(s[i-1], s[i])` — the letter `s[i]` places after `s[i-1]`. Return the result.
+
+| `s` | Answer | Why |
+|---|---|---|
+| `"a1c1e1"` | `"abcdef"` | `'a'+1='b'`, `'c'+1='d'`, `'e'+1='f'` |
+| `"a1b2c3d4e"` | `"abbdcfdhe"` | each digit shifts the letter before it |
+| `"a9"` | `"aj"` | largest single shift |
+
+Constraints: `1 <= s.length <= 100`; even indices are letters, odd indices are digits; the shift is guaranteed to stay within `'z'`, so no wrap-around. Any O(n) pass works.
+
+## The idea
+
+Two facts collapse this to one line:
+
+- A `char` is a number: `'a' + 1` is `'b'`.
+- A digit character becomes its numeric value with `ch - '0'` (so `'1' - '0'` is `1`, not the code point `49`).
+
+So a digit at index `i` becomes `(char) (s[i-1] + (s[i] - '0'))`: take the letter before it, add the digit's value, narrow the `int` sum back to a `char`.
+
+Strings are immutable, so build the result in a `char[]` or a `StringBuilder`. The digit positions are exactly the odd indices, so you can step straight to them.
+
+## How the logic flows
+
+Trace `"s0u4w2"`. Even indices (`'s'`, `'u'`, `'w'`) copy straight through; each odd index shifts the letter immediately before it. This input exercises two things a uniform `"a1c1e1"` would hide: a digit can be `0` (no shift at all), and the base letter is whatever precedes it — not a running counter. These base letters also sit near the end of the alphabet, close to the `'z'` ceiling.
+
+| `i` | `s[i]` | kind | computation | out |
+|---|---|---|---|---|
+| 0 | `s` | letter | kept | `s` |
+| 1 | `0` | digit | `'s' + 0` | `s` |
+| 2 | `u` | letter | kept | `u` |
+| 3 | `4` | digit | `'u' + 4` | `y` |
+| 4 | `w` | letter | kept | `w` |
+| 5 | `2` | digit | `'w' + 2` | `y` |
+
+<Diagram id="lc1844-trace-hard" title="1844: resolving &quot;s0u4w2&quot; with a 0-shift" static={false} height={420} />
+
+Output: `"ssuywy"`. Index 1 is the trap: the digit `0` leaves `'s'` unchanged, so the result repeats a letter rather than advancing it. And two different base letters (`'u'+4` and `'w'+2`) both land on `'y'` — the shift is relative to the preceding letter, never absolute.
+
+## The solutions
+
+Same arithmetic, two containers.
+
+### A — `char[]` in place
+
+Copy to an array, overwrite only the odd indices. O(n) time and space.
+
+```java
+public String replaceDigits(String s) {
+    char[] chars = s.toCharArray(); // mutable copy; String itself is immutable
+    for (int i = 1; i < chars.length; i += 2) { // odd indices only: those are exactly the digit positions
+        chars[i] = (char) (chars[i - 1] + (chars[i] - '0')); // shift the previous letter by the digit's value; (char) narrows the int sum back to a char
+    }
+    return new String(chars);
+}
+```
+
+Step the per-character arithmetic yourself — ▶ Play, or ◀ / Step ▶ one index at a time. The pseudocode line, the `s` pointer and each resolved character update together, like a debugger:
+
+<AlgoStepper id="step-1844-a" title="Option A — stepped" pseudo={pseudo1844} frames={frames1844} />
+
+### B — `StringBuilder`
+
+Build left to right without mutating an array. Pre-size to avoid internal resizing.
+
+```java
+public String replaceDigits(String s) {
+    StringBuilder sb = new StringBuilder(s.length()); // pre-size to the final length: no internal resizing
+    for (int i = 0; i < s.length(); i++) {
+        char ch = s.charAt(i);
+        sb.append(i % 2 == 0 ? ch : (char) (s.charAt(i - 1) + (ch - '0'))); // even: keep the letter; odd: shift prev letter by digit value, (char) keeps it a char not an int
+    }
+    return sb.toString();
+}
+```
+
+Same values as Option A, just appended to a `StringBuilder` instead of overwritten in place — step through and watch the identical arithmetic:
+
+<AlgoStepper id="step-1844-b" title="Option B — stepped" pseudo={pseudo1844} frames={frames1844} />
+
+## Traps
+
+- **Missing cast.** `char + int` is an `int`; without `(char)` the builder appends a number, not a letter.
+- **Digit value.** `(int) '3'` is `51`, not `3`. Subtract `'0'`.
+- **Loop bounds.** The last index can be a letter (odd length); stepping by 2 from `1` handles both cases without an out-of-bounds read.
+- **`String +=` in a loop.** O(n²) from repeated copying — use a `char[]` or `StringBuilder`.
+
+## Verify
+
+Check the two examples plus the edges: `"z"` → `"z"` (no digit at all) and `"a9"` → `"aj"` (the largest shift). A maximum-length input confirms the loop bounds hold when the final character is a letter.
+
+<Aside type="tip" title="Which one to submit">
+A is the tightest: it touches only the odd indices and leaves the letters untouched. B reads a little clearer if you'd rather not think about the stride.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why `(char) (s[i-1] + (s[i] - '0'))` is the whole algorithm.
+- [ ] You can say why the stride starts at `1` and steps by `2`.
+- [ ] You can show what prints if the `(char)` cast is dropped.
+- [ ] You can state why the result never wraps past `'z'`.
+
+## Sources
+
+- [LeetCode 1844 — Replace All Digits with Characters](https://leetcode.com/problems/replace-all-digits-with-characters/): statement, examples, constraints
+- [Decrypt String from Alphabet to Integer Mapping (1309)](https://leetcode.com/problems/decrypt-string-from-alphabet-to-integer-mapping/): digits to letters with character arithmetic
+- [To Lower Case (709)](https://leetcode.com/problems/to-lower-case/): shifting characters by a fixed offset
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

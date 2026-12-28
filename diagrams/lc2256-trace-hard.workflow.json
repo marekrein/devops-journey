@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 2256: the scan on [4,0,3,0,5], floors and a tie at diff 0",
+    "output": "lc2256-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": { "label": "Index step" },
+        "frontend": { "label": "New minimum (kept)" },
+        "external": { "label": "Tie — rejected" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "total = 12 · best starts at +infinity" }
+  ],
+  "mainPath": ["i0", "i1", "i2", "i3", "i4"],
+  "nodes": [
+    { "id": "i0", "lane": "main", "col": 0, "type": "backend", "label": "i=0, val 4", "sublabel": "L=4÷1=4 · R=8÷4=2", "tag": "diff 2 → best idx 0" },
+    { "id": "i1", "lane": "main", "col": 1, "type": "frontend", "label": "i=1, val 0", "sublabel": "L=4÷2=2 · R=8÷4=2", "tag": "diff 0 → best idx 1" },
+    { "id": "i2", "lane": "main", "col": 2, "type": "external", "label": "i=2, val 3", "sublabel": "L=7÷3=2 · R=5÷2=2", "tag": "diff 0, not < 0 → keep 1" },
+    { "id": "i3", "lane": "main", "col": 3, "type": "backend", "label": "i=3, val 0", "sublabel": "L=7÷4=1 · R=5÷1=5", "tag": "diff 4 → no change" },
+    { "id": "i4", "lane": "main", "col": 4, "type": "backend", "label": "i=4 last, val 5", "sublabel": "L=12÷5=2 · R=0", "tag": "diff 2 → no change" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "i0", "to": "i1", "label": "prefix 4" },
+    { "id": "e2", "from": "i1", "to": "i2", "label": "prefix 7", "variant": "emphasis" },
+    { "id": "e3", "from": "i2", "to": "i3", "label": "prefix 7" },
+    { "id": "e4", "from": "i3", "to": "i4", "label": "prefix 12" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "The tie at diff 0",
+      "items": [
+        "i=1 and i=2 both reach diff 0",
+        "Strict < keeps the earliest → idx 1; <= would wrongly return idx 2"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Each side floors on its own",
+      "items": [
+        "i=3: L = 7÷4 = 1, not 1.75",
+        "Both averages floor before the subtraction"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Last-index guard + result",
+      "items": [
+        "i=4 has no right part → R = 0 (no divide-by-zero)",
+        "answer = index 1"
+      ]
+    }
+  ]
+}

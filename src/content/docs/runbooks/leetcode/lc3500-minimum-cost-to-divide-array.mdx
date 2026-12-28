@@ -1,0 +1,173 @@
+---
+title: "3500 — Minimum Cost to Divide Array Into Subarrays"
+description: The k·i term couples a piece to how many came before it; re-attribute it to each piece's start and the piece index leaves the DP state. O(n²) DP, then a convex-hull O(n).
+draft: false
+sidebar: { order: 3500, label: "3500 — Minimum Cost to Divide Array Into Subarrays" }
+runbook:
+  track: LeetCode
+  level: Advanced
+  time: "45 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Partition DP over the last piece", "Prefix sums over two parallel arrays", "The convex hull trick (optional, for the O(n) follow-up)"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3500, frames as frames3500 } from '../../../../components/traces/lc3500';
+import { pseudo as pseudo3500b, frames as frames3500b } from '../../../../components/traces/lc3500-b';
+
+**Hard**, tags: Array, Dynamic Programming, Prefix Sum, Li Chao Tree. Original: [leetcode.com/problems/minimum-cost-to-divide-array-into-subarrays](https://leetcode.com/problems/minimum-cost-to-divide-array-into-subarrays/).
+
+## The challenge
+
+Split `nums` into consecutive subarrays. The `i`-th subarray (1-based) covering `l..r` costs `(nums[0] + … + nums[r] + k·i) × (cost[l] + … + cost[r])` — note the first factor is the **prefix sum from index 0**, not the subarray's own sum. Return the minimum total cost.
+
+| `nums` | `cost` | `k` | Answer |
+|---|---|---|---|
+| `[3,1,4]` | `[4,6,6]` | `1` | `110` (split `[3,1] [4]`) |
+| `[5]` | `[2]` | `3` | `16` |
+
+Constraints: `nums.length == cost.length == n <= 1000`, values `1..1000`, `k` in `1..1000`. `n = 1000` allows O(n²) (~10^6 steps). Sums reach 10^6 and products 10^12, so everything is `long`.
+
+## The idea
+
+Pricing the splits of `[3,1,4]` by hand gives one piece 144, `[3] [1,4]` 136, `[3,1] [4]` 110, three pieces 118 — so neither "few" nor "many" pieces wins, and it has to be a DP over split points. The obstacle is `k·i`: a piece's cost depends on **how many pieces came before it**, which would add the piece count to the state and make it O(n³).
+
+**The key move: re-attribute `k·i`.** Piece `i` pays `k × i × (its cost sum)`. Count `i` as "one for each piece that starts at or before this one", and the total becomes: every piece **start** `l` pays `k × (cost[l] + … + cost[n−1])`, the cost suffix from its start. The piece index vanishes, so the DP state is just the position. With prefix sums of both arrays, every term is O(1):
+
+`dp[j] = min over l of dp[l] + prefNums[j] × (prefCost[j] − prefCost[l]) + k × (prefCost[n] − prefCost[l])`.
+
+**The O(n) follow-up.** Pull the `l`-independent part out of the `min`, and each split point `l` becomes a line `y = −prefCost[l]·x + (dp[l] + k·(prefCost[n] − prefCost[l]))`, queried at `x = prefNums[j]`. Slopes strictly decrease as `l` grows and query points increase as `j` grows, so a plain deque of lines (not a Li Chao tree) gives the lowest line in O(1) amortised.
+
+## How the logic flows
+
+Fill `dp[]` for `nums = [4,1,3,2,5]`, `cost = [2,5,1,4,3]`, `k = 3` — a longer array with a larger `k` makes the DP genuinely choose an **interior** split point. Here `prefNums = [0,4,5,8,10,15]` and `prefCost = [0,2,7,8,12,15]`. Each cell tries every last piece `l..j−1`.
+
+| `j` | candidates by `l` | `dp[j]` |
+|---|---|---|
+| 1 | `l=0`: `53` | **53** |
+| 2 | `l=0`: `80`; `l=1`: `117` | **80** |
+| 3 | `l=0`: `109`; `l=1`: `140`; `l=2`: `112` | **109** |
+| 4 | `l=0`: `165`; `l=1`: `192`; `l=2`: `154`; `l=3`: `170` | **154** |
+| 5 | `l=0`: `270`; `l=1`: `287`; `l=2`: `224`; `l=3`: `235`; `l=4`: `208` | **208** |
+
+<Diagram id="lc3500-trace-hard" title="3500: filling dp[] for [4,1,3,2,5] / [2,5,1,4,3], k = 3" static={false} height={420} />
+
+`dp[4] = 154` comes from an **interior** `l = 2`, beating both `l = 0` (165) and `l = 3` (170) — the `k`-term rewards starting the piece where the remaining cost-suffix is cheap. The chain back is `dp[5] ← l=4`, `dp[4] ← l=2`, `dp[2] ← l=0`: the split `[4,1] [3,2] [5]`, whose pieces cost `56 + 80 + 72 = 208`. Neither one piece nor five singletons wins.
+
+## The solutions
+
+### A — DP with the suffix trick, O(n²)
+
+```java
+public long minimumCost(int[] nums, int[] cost, int k) {
+    int n = nums.length;
+    long[] prefNums = new long[n + 1], prefCost = new long[n + 1]; // long: sums reach 10^6, products 10^12
+    for (int i = 0; i < n; i++) {                    // pref[0]=0 so sum of l..j-1 is pref[j]-pref[l]
+        prefNums[i + 1] = prefNums[i] + nums[i];
+        prefCost[i + 1] = prefCost[i] + cost[i];
+    }
+    long[] dp = new long[n + 1]; // dp[j]: best cost for the first j elements
+    Arrays.fill(dp, Long.MAX_VALUE);                 // unset states are +inf so min() ignores them
+    dp[0] = 0;                                       // splitting zero elements costs nothing
+    for (int j = 1; j <= n; j++) {
+        for (int l = 0; l < j; l++) { // last subarray is nums[l..j-1]
+            long candidate = dp[l]                   // best cost of the first l elements
+                    + prefNums[j] * (prefCost[j] - prefCost[l]) // first factor is prefix from 0 (not subarray sum)
+                    + (long) k * (prefCost[n] - prefCost[l]);   // k-term regrouped: each start l pays k * cost-suffix from l
+            dp[j] = Math.min(dp[j], candidate);      // cast k to long before multiplying to avoid int overflow
+        }
+    }
+    return dp[n];                                    // minimum cost to split all n elements
+}
+```
+
+Step through this version — ▶ Play or Step ▶:
+
+<AlgoStepper id="step-3500-a" title="Option A — stepped" pseudo={pseudo3500} frames={frames3500} />
+
+### B — convex hull trick, O(n)
+
+```java
+public long minimumCost(int[] nums, int[] cost, int k) {
+    int n = nums.length;
+    long[] prefNums = new long[n + 1], prefCost = new long[n + 1]; // long: products reach 10^12
+    for (int i = 0; i < n; i++) {                    // standard prefix sums, pref[0] = 0
+        prefNums[i + 1] = prefNums[i] + nums[i];
+        prefCost[i + 1] = prefCost[i] + cost[i];
+    }
+    // line for split point l: y = slope * x + intercept, queried at x = prefNums[j]
+    long[] slope = new long[n + 1], intercept = new long[n + 1]; // deque of candidate lines, stored as parallel arrays
+    int head = 0, tail = 0;                          // [head, tail): active lines; slopes strictly decreasing
+    slope[tail] = 0;                                 // line for l = 0: slope = -prefCost[0] = 0
+    intercept[tail] = (long) k * prefCost[n];        // intercept for l = 0: dp[0]=0 + k*(prefCost[n]-prefCost[0])
+    tail++;
+
+    long dp = 0;                                     // rolling dp[j]; dp[0] = 0
+    for (int j = 1; j <= n; j++) {
+        long x = prefNums[j];                        // query point grows with j (needed for the deque to work)
+        while (tail - head >= 2                      // pop the front while the next line is >= as good at this x
+                && slope[head + 1] * x + intercept[head + 1] <= slope[head] * x + intercept[head]) {
+            head++;                                  // front can never win again since queries only increase
+        }
+        dp = slope[head] * x + intercept[head] + prefNums[j] * prefCost[j]; // lowest line + the l-independent term
+        if (j == n) break;                           // dp[n] is the answer; no line needed after the last query
+
+        long newSlope = -prefCost[j];                // add the line for the new split point l = j
+        long newIntercept = dp + (long) k * (prefCost[n] - prefCost[j]); // cast k to long before multiplying
+        while (tail - head >= 2 && lastLineIsUseless( // pop the back while the previous last line is now redundant
+                slope[tail - 2], intercept[tail - 2],
+                slope[tail - 1], intercept[tail - 1],
+                newSlope, newIntercept)) {
+            tail--;
+        }
+        slope[tail] = newSlope;                      // append the new line at the back
+        intercept[tail] = newIntercept;
+        tail++;
+    }
+    return dp;
+}
+
+// slopes decrease: m1 > m2 > m3. Line 2 never wins if line 3 overtakes line 1 before line 2 does.
+private boolean lastLineIsUseless(long m1, long b1, long m2, long b2, long m3, long b3) {
+    return (b2 - b1) * (m2 - m3) >= (b3 - b2) * (m1 - m2); // intersection test; cross-product avoids division (fits in long here)
+}
+```
+
+Step through this version — ▶ Play or Step ▶:
+
+<AlgoStepper id="step-3500-b" title="Option B — stepped" pseudo={pseudo3500b} frames={frames3500b} />
+
+## Traps
+
+- **`int` arithmetic.** Cast `k` to `long` before multiplying; `prefNums × prefCost` reaches 10^12.
+- **Subarray sum instead of prefix sum** in the first factor. The statement sums from index 0, not from the piece's start.
+- **Suffix from the wrong index.** The `k`-term uses the cost suffix from the piece's start `l`, not from `j`.
+- **Hull comparison overflow.** The cross-multiplication in B reaches about 2·10^18 with these limits — it fits in `long` here, but not with larger constraints.
+- **Hull without monotonicity.** The deque relies on decreasing slopes and increasing queries; if either fails, use a Li Chao tree.
+
+## Verify
+
+- Examples: `[3,1,4]`, `[4,6,6]`, `k = 1` → `110`; the nine-element example with `k = 7` → `985`.
+- Edge case: `nums = [5]`, `cost = [2]`, `k = 3` → `16`.
+- Cross-check A against the `2^(n−1)` brute force for `n ≤ 10`, then B against A on random inputs with `n = 1000`, including all values at their maximum.
+
+<Aside type="tip" title="Which one to submit">
+A is enough: `n ≤ 1000` means O(n²) comfortably passes, and it is far easier to get right. Reach for B only when the constraints grow, or to practise the convex hull trick — the regrouping that removes the piece index is identical in both.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the piece index `i` would otherwise force an O(n³) state.
+- [ ] You can show how re-attributing `k·i` to each piece's start removes `i` from the state.
+- [ ] You can write the transition and point out the prefix-from-0 first factor and the cost-suffix `k`-term.
+- [ ] You can state the two monotonicity conditions that let B use a deque instead of a Li Chao tree.
+
+## Sources
+
+- [LeetCode 3500 — Minimum Cost to Divide Array Into Subarrays](https://leetcode.com/problems/minimum-cost-to-divide-array-into-subarrays/): statement, examples, constraints
+- [Partition Array for Maximum Sum (1043)](https://leetcode.com/problems/partition-array-for-maximum-sum/): DP over the last piece
+- [Largest Sum of Averages (813)](https://leetcode.com/problems/largest-sum-of-averages/): partition DP where the piece count stays in the state
+- [Split Array Largest Sum (410)](https://leetcode.com/problems/split-array-largest-sum/): partition with prefix sums
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

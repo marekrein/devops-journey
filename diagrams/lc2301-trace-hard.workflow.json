@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 2301: sliding codfc0d3 for sub=code past a deep decoy",
+    "output": "lc2301-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Window slides / fails" },
+        "backend": { "label": "Match step" },
+        "frontend": { "label": "Window wins" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "sub=code · maps o→0, e→3 · n−k+1 = 5 windows" }
+  ],
+  "mainPath": ["w0", "w13", "p0", "p12", "p3"],
+  "nodes": [
+    { "id": "w0", "lane": "main", "col": 0, "type": "external", "label": "start 0: codf", "sublabel": "c o d all equal", "tag": "e vs f → break at j=3" },
+    { "id": "w13", "lane": "main", "col": 1, "type": "external", "label": "starts 1–3", "sublabel": "c vs o / d / f", "tag": "break at j=0" },
+    { "id": "p0", "lane": "main", "col": 2, "type": "backend", "label": "start 4: j=0", "sublabel": "sub c vs s c", "tag": "equal" },
+    { "id": "p12", "lane": "main", "col": 3, "type": "backend", "label": "start 4: j=1,2", "sublabel": "o→0 map · d equal", "tag": "pass" },
+    { "id": "p3", "lane": "main", "col": 4, "type": "frontend", "label": "start 4: j=3", "sublabel": "e vs 3 → allowed", "tag": "j=4=k → true" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "w0", "to": "w13", "label": "slide +1" },
+    { "id": "e2", "from": "w13", "to": "p0", "label": "slide to start 4" },
+    { "id": "e3", "from": "p0", "to": "p12" },
+    { "id": "e4", "from": "p12", "to": "p3", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "A deep decoy",
+      "items": [
+        "start 0 matches c, o, d — three of four",
+        "The early break at j=3 is why you never scan the whole window"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Direction is one-way",
+      "items": [
+        "allowed[o][0] is set, allowed[0][o] is not",
+        "The table is indexed [sub-char][s-char], never reversed"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Digits and case in one table",
+      "items": [
+        "128×128 bool holds letters and digits at O(1)",
+        "answer = true, matched at start 4"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 2088: an irregular grid where the inverse pass outcounts the upright one",
+    "output": "lc2088-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Grid / total" },
+        "backend": { "label": "One DP pass" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "diamond grid, corners barren" }
+  ],
+  "mainPath": ["grid", "up", "inv", "tot"],
+  "nodes": [
+    { "id": "grid", "lane": "main", "col": 0, "type": "external", "label": "4×5 irregular grid", "sublabel": "diamond, 4 corners barren" },
+    { "id": "up", "lane": "main", "col": 1, "type": "backend", "label": "upright pass", "sublabel": "tops out at height 2", "tag": "up = 4" },
+    { "id": "inv", "lane": "main", "col": 2, "type": "backend", "label": "inverse pass", "sublabel": "rows flipped; height-3 apex", "tag": "inv = 6" },
+    { "id": "tot", "lane": "main", "col": 3, "type": "external", "label": "up + inv", "sublabel": "4 + 6", "tag": "answer 10" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "grid", "to": "up" },
+    { "id": "e2", "from": "up", "to": "inv", "label": "same pass, flipped" },
+    { "id": "e3", "from": "inv", "to": "tot", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Irregular → asymmetric",
+      "items": [
+        "The shape is not symmetric top-to-bottom",
+        "Upright maxes at height 2; inverse reaches height 3"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "A height-3 apex counts twice",
+      "items": [
+        "Heights 2 and 3 are both valid there",
+        "So that one apex contributes 2 to the inverse total"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Both passes matter",
+      "items": [
+        "Skipping the inverse pass would miss 6 of 10",
+        "answer = 4 + 6 = 10"
+      ]
+    }
+  ]
+}

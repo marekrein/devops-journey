@@ -1,0 +1,101 @@
+---
+title: "3894 — Traffic Signal Color"
+description: Map one integer to a signal colour. Three exact-or-range rules in order, then a default — the only trap is the boundaries, where 30 is Orange and 90 is still Red.
+draft: false
+sidebar: { order: 3894, label: "3894 — Traffic Signal Color" }
+runbook:
+  track: LeetCode
+  level: Beginner
+  time: "10 min"
+  cost: "$0"
+  verified: "2026-12-27"
+  prerequisites: ["if/else ordering", "half-open ranges: (30, 90] excludes 30, includes 90"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3894, frames as frames3894 } from '../../../../components/traces/lc3894';
+
+**Easy**, tags: Math, String, Simulation. Original: [leetcode.com/problems/traffic-signal-color](https://leetcode.com/problems/traffic-signal-color/).
+
+## The challenge
+
+Given an integer `timer` (seconds remaining), return the signal colour: `"Green"` at `0`, `"Orange"` at `30`, `"Red"` when `30 < timer <= 90`, and `"Invalid"` for anything else.
+
+| `timer` | Answer | Why |
+|---|---|---|
+| `0` | `"Green"` | the only Green value |
+| `30` | `"Orange"` | the only Orange value |
+| `60` | `"Red"` | `30 < 60 <= 90` |
+| `90` | `"Red"` | upper bound, included |
+| `91` | `"Invalid"` | just above the Red range |
+| `5` | `"Invalid"` | below `30`, and not `0` |
+
+Constraints: `0 <= timer <= 1000`. A fixed handful of comparisons answers it — O(1).
+
+## The idea
+
+No array, no loop. Walk an ordered chain of guards and return on the first match:
+
+- The two exact values first — `timer == 0` → Green, `timer == 30` → Orange.
+- Then the half-open range `(30, 90]` → Red: strictly greater than `30`, up to and including `90`.
+- Fall through to `"Invalid"`.
+
+Order is load-bearing only at the edges. `30` must be caught as Orange *before* the Red test, and `0` as Green *before* the default — otherwise a looser range check would swallow them.
+
+## How the logic flows
+
+Trace `timer = 60`. The chain tests each rule top to bottom and returns the moment one holds; `60` fails the two exact checks and lands in the Red range.
+
+| step | rule tested | holds? | outcome |
+|---|---|---|---|
+| 1 | `timer == 0` | no | fall through |
+| 2 | `timer == 30` | no | fall through |
+| 3 | `30 < timer <= 90` | yes | return `"Red"` |
+
+<Diagram id="lc3894-trace-hard" title="3894: resolving timer=60 through the rule chain" static={false} height={420} />
+
+The boundaries are the whole problem. Swap the strict `>` for `>=` and `30` becomes Red; make the upper bound `<` and `90` falls through to Invalid. Both are off-by-one bugs the examples don't catch — only the edge inputs do.
+
+## The solution
+
+One ordered guard chain. The page is public, so here it is in full.
+
+```java
+public String trafficSignal(int timer) {
+    if (timer == 0) return "Green";              // exact rule: 0 seconds is Green
+    if (timer == 30) return "Orange";            // exact rule: 30 seconds is Orange
+    if (timer > 30 && timer <= 90) return "Red"; // half-open range (30, 90] is Red
+    return "Invalid";                            // no rule matched → Invalid
+}
+```
+
+Step the rule chain yourself — ▶ Play, or ◀ / Step ▶ one rule at a time. The pseudocode line, `timer`, and the highlighted signal update together, like a debugger:
+
+<AlgoStepper id="step-3894" title="Rule chain — stepped" pseudo={pseudo3894} frames={frames3894} />
+
+## Traps
+
+- **`30` is Orange, not Red.** The Red test is strict `> 30`; keep the `== 30` check ahead of it.
+- **`90` is Red.** The range is inclusive on top (`<= 90`); `91` is the first Invalid.
+- **`0` is Green, not Invalid.** Test it before the default or it leaks into `"Invalid"`.
+- **Exact strings.** The judge compares `"Green"`/`"Orange"`/`"Red"`/`"Invalid"` verbatim — mind the capital letter.
+
+## Verify
+
+The two examples (`60` → `"Red"`, `5` → `"Invalid"`) plus the edges that the examples miss: `0` → `"Green"`, `30` → `"Orange"`, `90` → `"Red"`, `91` → `"Invalid"`, and the constraint ceiling `1000` → `"Invalid"`.
+
+<Aside type="tip" title="Why boundary tests, not more examples">
+Every bug in this problem lives at `0`, `30`, `90`, `91`. A dozen mid-range inputs prove nothing a single boundary input doesn't.
+</Aside>
+
+## Done when
+
+- [ ] You can say why the `timer == 30` check must come before the Red range.
+- [ ] You can state which of `90` and `91` is the last Red and which is the first Invalid.
+- [ ] You can explain why order matters for `0` but not for mid-range values.
+
+## Sources
+
+- [LeetCode 3894 — Traffic Signal Color](https://leetcode.com/problems/traffic-signal-color/): statement, examples, constraints
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

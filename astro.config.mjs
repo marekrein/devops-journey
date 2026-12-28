@@ -17,6 +17,8 @@ export default defineConfig({
     starlight({
       title: 'Marek Reinhold',
       description: 'Senior Java backend engineer and tech lead writing about running software in production — blog and tested runbooks for AWS, Terraform and Kubernetes.',
+      // Wrap long code lines instead of scrolling horizontally (keeps commented solutions readable).
+      expressiveCode: { defaultProps: { wrap: true, preserveIndent: true } },
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/marekrein' },
         { icon: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/in/marek-reinhold/' },

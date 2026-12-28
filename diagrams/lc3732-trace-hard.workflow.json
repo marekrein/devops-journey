@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3732: top-two magnitudes on [-6,40000,-90000,2,85000,-1]",
+    "output": "lc3732-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Scan / result" },
+        "backend": { "label": "Top-two update" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "first slides twice; top magnitude is negative" }
+  ],
+  "mainPath": ["start", "climb", "top", "runner", "result"],
+  "nodes": [
+    { "id": "start", "lane": "main", "col": 0, "type": "external", "label": "start", "sublabel": "first 0 · second 0" },
+    { "id": "climb", "lane": "main", "col": 1, "type": "backend", "label": "−6, then 40000", "sublabel": "first 40000 · second 6" },
+    { "id": "top", "lane": "main", "col": 2, "type": "backend", "label": "−90000 (|90000|)", "sublabel": "first 90000 · second 40000" },
+    { "id": "runner", "lane": "main", "col": 3, "type": "backend", "label": "85000 fills #2", "sublabel": "second 85000" },
+    { "id": "result", "lane": "main", "col": 4, "type": "external", "label": "result", "sublabel": "90000 × 85000 × 10⁵", "tag": "7.65e14" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "start", "to": "climb", "label": "|6|, |40000|" },
+    { "id": "e2", "from": "climb", "to": "top", "label": "|90000| tops it" },
+    { "id": "e3", "from": "top", "to": "runner", "label": "2 skipped" },
+    { "id": "e4", "from": "runner", "to": "result", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Two demotions",
+      "items": [
+        "first is overwritten by −6 → 40000 → −90000",
+        "the early 40000 slides down and is dropped by 85000"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Signs don't matter",
+      "items": [
+        "top magnitude −90000 is negative, runner-up 85000 positive",
+        "2 and −1 are skipped — too small either way"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Full result",
+      "items": [
+        "90000 × 85000 × 10⁵",
+        "= 765 000 000 000 000"
+      ]
+    }
+  ]
+}

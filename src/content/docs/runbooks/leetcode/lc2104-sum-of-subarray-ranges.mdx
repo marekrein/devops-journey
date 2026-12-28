@@ -1,0 +1,194 @@
+---
+title: "2104 — Sum of Subarray Ranges"
+description: Sum every subarray's (max − min). Split it into Σmax − Σmin, then count each element's contribution with a monotonic stack. Three solutions from O(n³) to O(n), explained with diagrams.
+draft: false
+sidebar: { order: 2104, label: "2104 — Sum of Subarray Ranges" }
+runbook:
+  track: LeetCode
+  level: Advanced
+  time: "45 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["A monotonic stack (next/previous greater element)", "Why a subarray's extreme element dominates a rectangle of start/end choices"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2104, frames as frames2104 } from '../../../../components/traces/lc2104';
+import { pseudo as pseudo2104a, frames as frames2104a } from '../../../../components/traces/lc2104-a';
+import { pseudo as pseudo2104c, frames as frames2104c } from '../../../../components/traces/lc2104-c';
+
+**Medium**, tags: Array, Stack, Monotonic Stack. Original: [leetcode.com/problems/sum-of-subarray-ranges](https://leetcode.com/problems/sum-of-subarray-ranges/).
+
+## The challenge
+
+The **range** of a subarray is its largest element minus its smallest. Given an integer array `nums`, return the sum of the ranges of **all** its subarrays. A subarray is a contiguous, non-empty slice.
+
+| `nums` | Sum of ranges | Why |
+|---|---|---|
+| `[1,2,3]` | `4` | the six subarrays have ranges `0,0,0,1,1,2` |
+| `[1,3,3]` | `4` | `0,0,0,2,0,2` |
+| `[4,-2,-3,4,1]` | `59` | |
+
+Constraints: `1 <= nums.length <= 1000`, `-10^9 <= nums[i] <= 10^9`. Follow-up: can you do it in O(n)?
+
+## The idea
+
+The whole solution is one routine, run twice and subtracted. **Σ(max − min)** over all subarrays equals **Σmax − Σmin** because the sum is linear, so solve "sum of every subarray's maximum" once and mirror it for minimums.
+
+**Why split the sum.** Trying to track `max − min` together couples two moving quantities. Split, and each half is the classic "sum of subarray maximums", which has a clean per-element answer.
+
+**The contribution trick.** Instead of asking "what is the max of each subarray", ask the reverse: "for each element, how many subarrays is it the max of?" For index `j`, let `left` be the nearest index on its left holding a **strictly greater** value (`−1` if none) and `right` the nearest on its right holding a **greater-or-equal** value (`n` if none). Every subarray whose start is in `(left, j]` and whose end is in `[j, right)` has `nums[j]` as its maximum. The two choices are independent, so there are `(j − left) × (right − j)` such subarrays, and `nums[j]` contributes `nums[j] × (j − left) × (right − j)` to Σmax.
+
+**The tie rule — the one subtle point.** With duplicates like `[3,3]`, both 3s could claim the same subarray as "their" maximum. To count each subarray once, make **one boundary strict and the other non-strict**: strictly-greater on the left, greater-or-equal on the right. Strict on both sides double-counts; non-strict on both sides loses subarrays.
+
+**Finding the boundaries.** A single monotonic stack of indices does it: when `nums[i]` pops `j`, then `right = i` and `left` is the new stack top, so both boundaries are known at the moment of the pop — one pass.
+
+## How the logic flows
+
+Trace the max pass on a mixed-sign, non-monotonic array — `[4,-2,-3,4,1]`, LeetCode's Example 3, answer `59`. This is where the real mechanic shows: an incoming element can **pop several at once**. Each element is pushed once and popped once, and the pop is where its contribution is measured. `beats` pops on `≥`, `n = 5`:
+
+| `i` | `nums[i]` | action | `total` |
+|---|---|---|---|
+| 0 | 4 | push 0 → stack `[4]` | 0 |
+| 1 | −2 | `−2 ≥ 4`? no → push 1 → stack `[4, −2]` | 0 |
+| 2 | −3 | `−3 ≥ −2`? no → push 2 → stack `[4, −2, −3]` | 0 |
+| 3 | 4 | **avalanche** — `4` pops all three (see below) | 5 |
+| 4 | 1 | `1 ≥ 4`? no → push 4 → stack `[4, 1]` | 5 |
+| 5 =`n` | — | sentinel: pop `1` (`+1`), pop `4` (`4·4·2 = +32`) | 38 |
+
+The interesting step is `i = 3`. The value `4` is `≥` everything on the stack back to index 0, so it drains the whole stack in one iteration, each popped element taking `right = 3`:
+
+<Diagram id="lc2104-trace-hard" title="2104: the avalanche pop on [4,-2,-3,4,1]" static={false} height={420} />
+
+Two things this example makes clear. **Negatives need no special-casing**: `−3` and `−2` contribute `−3` and `−4` to Σmax, and the arithmetic still lands on the right total. And **one arrival can finalise many spans at once** — that is exactly why the whole algorithm is O(n): across the entire pass each index is pushed once and popped once, no matter how lumpy the pops are.
+
+`Σmax = 38`; the mirror (min) pass gives `Σmin = −21`, so the answer is `38 − (−21) = 59`.
+
+## The solutions
+
+Three solutions, same answer, from the mental model down to the O(n) follow-up.
+
+### A — running min/max, O(n²)
+
+Fix the start `i`, extend the end `j`, keep the min and max of the window as you go. First submission for `n ≤ ~5000`.
+
+```java
+public long subArrayRanges(int[] nums) {
+    long total = 0;                                  // can exceed int, so long
+    for (int i = 0; i < nums.length; i++) {          // i = start of the subarray
+        int min = nums[i], max = nums[i];            // seed with the first element, NOT 0 (values go negative)
+        for (int j = i + 1; j < nums.length; j++) {  // grow the end one step at a time
+            min = Math.min(min, nums[j]);            // running min of [i..j]
+            max = Math.max(max, nums[j]);            // running max of [i..j]
+            total += (long) max - min;               // range of [i..j]; cast before subtracting
+        }
+    }
+    return total;
+}
+```
+
+Step through this version — ▶ Play or Step ▶:
+
+<AlgoStepper id="step-2104-a" title="Option A — stepped" pseudo={pseudo2104a} frames={frames2104a} />
+
+### B — contribution with a monotonic stack, O(n)
+
+The follow-up answer. `sumOfExtremes` runs the contribution pass once for the max and once for the min; `beats` carries the strict/non-strict tie rule.
+
+```java
+public long subArrayRanges(int[] nums) {
+    // Σ(max − min) = Σmax − Σmin
+    return sumOfExtremes(nums, true) - sumOfExtremes(nums, false);
+}
+
+private long sumOfExtremes(int[] nums, boolean max) {
+    int n = nums.length;
+    long total = 0;                                  // long: products can overflow int
+    Deque<Integer> stack = new ArrayDeque<>();       // holds INDICES, kept monotonic (ArrayDeque, not java.util.Stack)
+    for (int i = 0; i <= n; i++) {                   // i == n is a sentinel step that flushes the stack
+        // i == n short-circuits via || so nums[n] (out of bounds) is never read
+        while (!stack.isEmpty() && (i == n || beats(nums[i], nums[stack.peek()], max))) {
+            int j = stack.pop();                     // j's span is now fixed
+            int left = stack.isEmpty() ? -1 : stack.peek(); // nearest index on the left still beating j
+            total += (long) nums[j] * (j - left) * (i - j); // (j−left) starts × (i−j) ends; cast first
+        }
+        stack.push(i);                               // i is a boundary for later elements (push n is harmless)
+    }
+    return total;
+}
+
+// non-strict on one side: equal values pop, so a tie belongs to exactly one index
+private boolean beats(int incoming, int onStack, boolean max) {
+    return max ? onStack <= incoming : onStack >= incoming;
+}
+```
+
+Step through this version — ▶ Play or Step ▶:
+
+<AlgoStepper id="step-2104-b" title="Option B — stepped" pseudo={pseudo2104} frames={frames2104} />
+
+### C — contribution with boundary arrays, O(n)
+
+Same contribution, but the two boundaries are precomputed in separate passes, then multiplied in one loop. No `i == n` sentinel and no `nums[n]` guard — each pass is a plain previous/next-greater sweep you can unit-test on its own. The tie rule moves from a helper into **which pass is strict**: left pass non-strict (`≤`), right pass strict (`<`).
+
+```java
+public long subArrayRanges(int[] nums) {
+    return contribution(nums, true) - contribution(nums, false);
+}
+
+private long contribution(int[] nums, boolean max) {
+    int n = nums.length;
+    int[] left  = new int[n];  // left[i]  = # start positions nums[i] can reach as the extreme
+    int[] right = new int[n];  // right[i] = # end positions it can reach
+    Deque<Integer> stack = new ArrayDeque<>();
+    for (int i = 0; i < n; i++) {                    // left: nearest strictly-beating index
+        while (!stack.isEmpty() && (max ? nums[stack.peek()] <= nums[i] : nums[stack.peek()] >= nums[i])) stack.pop();
+        left[i] = stack.isEmpty() ? i + 1 : i - stack.peek();
+        stack.push(i);
+    }
+    stack.clear();
+    for (int i = n - 1; i >= 0; i--) {               // right: nearest beating-or-equal index (strict here)
+        while (!stack.isEmpty() && (max ? nums[stack.peek()] < nums[i] : nums[stack.peek()] > nums[i])) stack.pop();
+        right[i] = stack.isEmpty() ? n - i : stack.peek() - i;
+        stack.push(i);
+    }
+    long total = 0;
+    for (int i = 0; i < n; i++) total += (long) nums[i] * left[i] * right[i]; // cast first
+    return total;
+}
+```
+
+Step through this version — ▶ Play or Step ▶:
+
+<AlgoStepper id="step-2104-c" title="Option C — stepped" pseudo={pseudo2104c} frames={frames2104c} />
+
+## Traps
+
+- **Reading `nums[n]`.** The sentinel step `i == n` must short-circuit (the `||`) before the `beats` call touches `nums[i]`, or it throws `ArrayIndexOutOfBoundsException`.
+- **Overflow.** `nums[j] * (j - left) * (i - j)` is an `int` product unless the first operand is cast to `long`. With `nums[i]` up to `10^9` and widths up to `1000`, it overflows silently.
+- **Both boundaries strict (or both non-strict).** The first double-counts subarrays with duplicate extremes; the second drops them. Exactly one side is strict.
+- **`java.util.Stack`.** Use `ArrayDeque`; `Stack` is synchronised and slower.
+
+## Verify
+
+Check a candidate against the O(n²) running-min/max solution on thousands of **small** random arrays with a narrow value range (length ≤ 8, values `−3..3`) — the ties that range forces are exactly where a flipped `<`/`<=` breaks. A fixed seed makes any failure reproducible, and the failure message should print the offending array.
+
+<Aside type="tip" title="Which one to submit">
+B is the interview answer: one pass, O(n). C is easier to get right and to debug because each boundary pass is testable alone — reach for it when B's sentinel keeps biting.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why `Σ(max − min) = Σmax − Σmin`.
+- [ ] You can say, for one element, which subarrays it is the maximum of, and why the count is `(j − left) × (right − j)`.
+- [ ] You can state the tie rule and show what breaks if both sides are strict.
+- [ ] You can point to the `i == n` short-circuit and say what it prevents.
+
+## Sources
+
+- [LeetCode 2104 — Sum of Subarray Ranges](https://leetcode.com/problems/sum-of-subarray-ranges/): statement, examples, constraints
+- [Sum of Subarray Minimums (907)](https://leetcode.com/problems/sum-of-subarray-minimums/): the single-extreme version this builds on
+- [Largest Rectangle in Histogram (84)](https://leetcode.com/problems/largest-rectangle-in-histogram/): the same pop-and-measure monotonic-stack shape
+- [`ArrayDeque`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ArrayDeque.html), JDK 25 API: the stack to use
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

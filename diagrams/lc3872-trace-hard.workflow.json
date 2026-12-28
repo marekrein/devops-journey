@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3872: a two-sided join where both runs come along, on [19,16,13,99,7,4,1]",
+    "output": "lc3872-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Array state" },
+        "backend": { "label": "Join computation" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "bridge at i=3 on [19,16,13,99,7,4,1]" }
+  ],
+  "mainPath": ["arr", "gate", "lft", "rgt", "res"],
+  "nodes": [
+    { "id": "arr", "lane": "main", "col": 0, "type": "external", "label": "arrays prefilled", "sublabel": "left … right per index" },
+    { "id": "gate", "lane": "main", "col": 1, "type": "backend", "label": "i=3 parity gate", "sublabel": "7 − 13 = −6, even", "tag": "d = −3" },
+    { "id": "lft", "lane": "main", "col": 2, "type": "backend", "label": "left run 19,16,13", "sublabel": "diff −3 = d", "tag": "l = 3" },
+    { "id": "rgt", "lane": "main", "col": 3, "type": "backend", "label": "right run 7,4,1", "sublabel": "diff −3 = d", "tag": "r = 3" },
+    { "id": "res", "lane": "main", "col": 4, "type": "external", "label": "l + 1 + r", "sublabel": "3 + 1 + 3", "tag": "answer 7" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "arr", "to": "gate" },
+    { "id": "e2", "from": "gate", "to": "lft", "label": "d integer" },
+    { "id": "e3", "from": "lft", "to": "rgt" },
+    { "id": "e4", "from": "rgt", "to": "res", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Both sides bring full runs",
+      "items": [
+        "The easy trace joined 3 on the left, 1 on the right",
+        "Here both diffs equal d, so l = 3 and r = 3"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Parity gate is real",
+      "items": [
+        "Gap 7 − 13 = −6 is even, so d = −3 is an integer",
+        "An odd gap would block the join entirely"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Join beats every extension",
+      "items": [
+        "Longest existing run is only 3",
+        "The bridge reaches the whole array: 7"
+      ]
+    }
+  ]
+}

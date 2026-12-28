@@ -1,0 +1,231 @@
+---
+// Debugger-style algorithm stepper. Steps through precomputed frames (one per loop
+// iteration), highlighting the current pseudocode line, labeled lanes (arrays / stacks /
+// dp rows), an optional 2D grid, variables and a note. DOM nodes are reused between
+// frames so state/position changes animate smoothly. Dependency-free; styles are global
+// (:global) because the cells are built in JS and would miss Astro's scoped styles.
+export interface StepCell { v: string | number; i?: number | string; s?: 'idle' | 'cur' | 'done' | 'pop' | 'top' | 'hot' | 'in' }
+export interface StepLane { label: string; cells: StepCell[] }
+export interface StepGrid { label?: string; rows: StepCell[][] }
+export interface StepFrame {
+  line?: number;
+  vars?: Record<string, string | number>;
+  lanes?: StepLane[];
+  grid?: StepGrid;
+  note?: string;
+}
+interface Props { id: string; title: string; pseudo?: string[]; frames: StepFrame[] }
+const { id, title, pseudo = [], frames } = Astro.props;
+const payload = JSON.stringify({ pseudo, frames });
+---
+<figure class="algo-stepper not-content" id={id} data-stepper>
+  <figcaption class="as-title"><span class="as-dot"></span>{title}</figcaption>
+  <div class="as-body">
+    <div class="as-top">
+      {pseudo.length > 0 && <ol class="as-code" aria-label="pseudocode"></ol>}
+      <div class="as-viz">
+        <div class="as-vars"></div>
+        <div class="as-lanes"></div>
+        <div class="as-grid-viz"></div>
+      </div>
+    </div>
+    <p class="as-note"></p>
+  </div>
+  <div class="as-controls">
+    <button type="button" class="as-btn as-reset" title="Reset" aria-label="Reset">⟲</button>
+    <button type="button" class="as-btn as-prev" title="Step back" aria-label="Step back">◀</button>
+    <button type="button" class="as-btn as-play as-primary" title="Play" aria-label="Play">▶ Play</button>
+    <button type="button" class="as-btn as-next" title="Step forward" aria-label="Step forward">Step ▶</button>
+    <label class="as-speed-label">speed <input class="as-speed" type="range" min="1" max="5" value="3" /></label>
+    <span class="as-counter" aria-live="polite"></span>
+  </div>
+  <script type="application/json" class="as-data" set:html={payload}></script>
+</figure>
+
+<script>
+  type Cell = { v: string | number; i?: number | string; s?: string };
+  type Lane = { label: string; cells: Cell[] };
+  type Grid = { label?: string; rows: Cell[][] };
+  type Frame = { line?: number; vars?: Record<string, string | number>; lanes?: Lane[]; grid?: Grid; note?: string };
+
+  const STATES = ['cur', 'done', 'pop', 'top', 'hot', 'in'];
+
+  function initStepper(fig: HTMLElement) {
+    const dataEl = fig.querySelector('.as-data');
+    if (!dataEl) return;
+    let data: { pseudo: string[]; frames: Frame[] };
+    try { data = JSON.parse(dataEl.textContent || '{}'); } catch { return; }
+    const { pseudo = [], frames = [] } = data;
+    if (!frames.length) return;
+
+    const codeEl = fig.querySelector('.as-code') as HTMLOListElement | null;
+    const varsEl = fig.querySelector('.as-vars') as HTMLElement;
+    const lanesEl = fig.querySelector('.as-lanes') as HTMLElement;
+    const gridEl = fig.querySelector('.as-grid-viz') as HTMLElement;
+    const noteEl = fig.querySelector('.as-note') as HTMLElement;
+    const counterEl = fig.querySelector('.as-counter') as HTMLElement;
+    const playBtn = fig.querySelector('.as-play') as HTMLButtonElement;
+    const speedEl = fig.querySelector('.as-speed') as HTMLInputElement;
+
+    if (codeEl) pseudo.forEach((line) => { const li = document.createElement('li'); li.textContent = line; codeEl.appendChild(li); });
+
+    // ---- build stable lane/grid shells once (shape is constant across frames) ----
+    const laneBodies: HTMLElement[] = [];
+    const firstLanes = (frames.find((f) => f.lanes)?.lanes) || [];
+    firstLanes.forEach((lane) => {
+      const row = document.createElement('div');
+      row.className = 'as-lane';
+      const lab = document.createElement('span');
+      lab.className = 'as-lane-label';
+      lab.textContent = lane.label;
+      const body = document.createElement('div');
+      body.className = 'as-cells';
+      row.append(lab, body);
+      lanesEl.appendChild(row);
+      laneBodies.push(body);
+    });
+    const firstGrid = frames.find((f) => f.grid)?.grid;
+    let gridBody: HTMLElement | null = null;
+    if (firstGrid) {
+      const lab = document.createElement('div');
+      lab.className = 'as-grid-label';
+      gridBody = document.createElement('div');
+      gridBody.className = 'as-grid';
+      gridEl.append(lab, gridBody);
+    }
+
+    function makeCell(withIndex: boolean) {
+      const d = document.createElement('div');
+      d.className = 'as-cell';
+      const v = document.createElement('span'); v.className = 'as-cell-v';
+      d.appendChild(v);
+      if (withIndex) { const ix = document.createElement('span'); ix.className = 'as-cell-i'; d.appendChild(ix); }
+      return d;
+    }
+    function setCell(el: HTMLElement, c: Cell, withIndex: boolean) {
+      const vEl = el.querySelector('.as-cell-v') as HTMLElement;
+      const nv = String(c.v);
+      if (vEl.textContent !== nv) {
+        vEl.textContent = nv;
+        el.classList.remove('as-flash');
+        void el.offsetWidth; // reflow to restart the animation
+        el.classList.add('as-flash');
+      }
+      if (withIndex) {
+        const ixEl = el.querySelector('.as-cell-i') as HTMLElement;
+        ixEl.textContent = c.i !== undefined && c.i !== '' ? String(c.i) : '';
+      }
+      STATES.forEach((s) => el.classList.toggle('as-' + s, c.s === s));
+    }
+    function syncCells(body: HTMLElement, cells: Cell[], withIndex: boolean) {
+      const empty = body.querySelector('.as-empty');
+      if (empty) empty.remove();
+      let kids = Array.from(body.querySelectorAll(':scope > .as-cell')) as HTMLElement[];
+      while (kids.length < cells.length) { const el = makeCell(withIndex); el.classList.add('as-enter'); body.appendChild(el); kids.push(el); }
+      while (kids.length > cells.length) { kids.pop()!.remove(); }
+      cells.forEach((c, k) => setCell(kids[k], c, withIndex));
+      if (cells.length === 0) { const e = document.createElement('span'); e.className = 'as-empty'; e.textContent = '(empty)'; body.appendChild(e); }
+    }
+
+    let cur = 0;
+    let timer: number | null = null;
+
+    function render() {
+      const f = frames[cur];
+      if (codeEl) Array.from(codeEl.children).forEach((li, idx) => li.classList.toggle('as-active', idx === f.line));
+      varsEl.innerHTML = '';
+      Object.entries(f.vars || {}).forEach(([k, val]) => {
+        const chip = document.createElement('span'); chip.className = 'as-chip';
+        const b = document.createElement('b'); b.textContent = k;
+        chip.append(b, document.createTextNode(String(val)));
+        varsEl.appendChild(chip);
+      });
+      const fl = f.lanes || [];
+      laneBodies.forEach((body, li) => syncCells(body, fl[li] ? fl[li].cells : [], true));
+      if (gridBody) {
+        const label = gridEl.querySelector('.as-grid-label') as HTMLElement;
+        if (f.grid) {
+          label.textContent = f.grid.label || '';
+          const rows = f.grid.rows;
+          let rowEls = Array.from(gridBody.querySelectorAll(':scope > .as-grid-row')) as HTMLElement[];
+          while (rowEls.length < rows.length) { const r = document.createElement('div'); r.className = 'as-grid-row'; gridBody.appendChild(r); rowEls.push(r); }
+          while (rowEls.length > rows.length) { rowEls.pop()!.remove(); }
+          rows.forEach((r, ri) => syncCells(rowEls[ri], r, false));
+        }
+      }
+      noteEl.textContent = f.note || '';
+      counterEl.textContent = `${cur + 1} / ${frames.length}`;
+    }
+
+    function stop() { if (timer !== null) { clearInterval(timer); timer = null; } playBtn.textContent = '▶ Play'; playBtn.classList.remove('as-playing'); }
+    function go(n: number) { cur = Math.max(0, Math.min(frames.length - 1, n)); render(); if (cur === frames.length - 1) stop(); }
+    function play() {
+      if (timer !== null) { stop(); return; }
+      if (cur === frames.length - 1) cur = 0;
+      playBtn.textContent = '⏸ Pause'; playBtn.classList.add('as-playing');
+      const delay = () => 1300 - Number(speedEl.value) * 210;
+      const tick = () => { if (cur >= frames.length - 1) { stop(); return; } go(cur + 1); if (timer !== null) { clearInterval(timer); timer = window.setInterval(tick, delay()); } };
+      timer = window.setInterval(tick, delay());
+    }
+
+    fig.querySelector('.as-prev')!.addEventListener('click', () => { stop(); go(cur - 1); });
+    fig.querySelector('.as-next')!.addEventListener('click', () => { stop(); go(cur + 1); });
+    fig.querySelector('.as-reset')!.addEventListener('click', () => { stop(); go(0); });
+    playBtn.addEventListener('click', play);
+    render();
+  }
+
+  document.querySelectorAll<HTMLElement>('.algo-stepper[data-stepper]').forEach(initStepper);
+</script>
+
+<style is:global>
+  .algo-stepper { margin: 1.6rem 0; width: 100%; border: 1px solid var(--sl-color-gray-5); border-radius: .7rem; overflow: hidden; background: var(--sl-color-bg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .algo-stepper .as-title { display: flex; align-items: center; gap: .5rem; padding: .55rem .85rem; font-size: var(--sl-text-sm); font-weight: 600; background: var(--sl-color-gray-6); border-bottom: 1px solid var(--sl-color-gray-5); }
+  .algo-stepper .as-dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--sl-color-accent); box-shadow: 0 0 0 .18rem color-mix(in srgb, var(--sl-color-accent) 25%, transparent); flex: none; }
+  .algo-stepper .as-body { display: flex; flex-direction: column; gap: .8rem; padding: 1rem; }
+  .algo-stepper .as-top { display: flex; align-items: flex-start; gap: 1rem; }
+  @media (max-width: 42rem) { .algo-stepper .as-top { flex-direction: column; } }
+  .algo-stepper .as-code { flex: 1 1 auto; min-width: 0; margin: 0; padding: .4rem 1rem .4rem 2.4rem; font: var(--sl-text-code)/1.75 var(--__sl-font-mono, ui-monospace, monospace); list-style: decimal; color: var(--sl-color-gray-2); background: var(--sl-color-gray-7, var(--sl-color-gray-6)); border-radius: .4rem; white-space: pre; overflow-x: auto; }
+  .algo-stepper .as-code li { padding: .05rem .4rem; border-radius: .25rem; white-space: pre; transition: background .18s, color .18s; }
+  .algo-stepper .as-code li.as-active { background: var(--sl-color-accent); color: var(--sl-color-white); font-weight: 600; }
+  .algo-stepper .as-viz { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+  .algo-stepper .as-vars { display: flex; flex-wrap: wrap; gap: .4rem; min-height: 1.7rem; }
+  .algo-stepper .as-chip { font: var(--sl-text-xs)/1.4 var(--__sl-font-mono, monospace); padding: .25rem .5rem; border-radius: 1rem; background: var(--sl-color-gray-6); border: 1px solid var(--sl-color-gray-5); white-space: nowrap; }
+  .algo-stepper .as-chip b { color: var(--sl-color-accent-high); font-weight: 700; margin-right: .35rem; }
+  .algo-stepper .as-lanes { display: flex; flex-direction: column; gap: .3rem; }
+  .algo-stepper .as-lane { display: flex; align-items: flex-start; gap: .6rem; padding-bottom: 1.1rem; }
+  .algo-stepper .as-lane-label { font: 600 var(--sl-text-xs)/2.4 var(--__sl-font-mono, monospace); color: var(--sl-color-gray-3); width: 3rem; flex: none; text-align: right; }
+  .algo-stepper .as-cells, .algo-stepper .as-grid-row { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .algo-stepper .as-cell { position: relative; min-width: 2.3rem; height: 2.4rem; display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--sl-color-gray-4); border-radius: .35rem; background: var(--sl-color-gray-6); font: 600 var(--sl-text-sm)/1 var(--__sl-font-mono, monospace); color: var(--sl-color-text); transition: background .28s ease, border-color .28s ease, color .28s ease, transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .28s ease; }
+  .algo-stepper .as-cell-v { padding: 0 .4rem; }
+  .algo-stepper .as-cell-i { position: absolute; bottom: -1.1rem; left: 0; right: 0; text-align: center; font-size: .64rem; font-weight: 400; color: var(--sl-color-gray-3); }
+  .algo-stepper .as-cell.as-cur { border-color: var(--sl-color-accent); background: var(--sl-color-accent); color: var(--sl-color-white); transform: translateY(-5px) scale(1.06); box-shadow: 0 4px 10px color-mix(in srgb, var(--sl-color-accent) 40%, transparent); z-index: 1; animation: as-pulse 1.3s ease-in-out infinite; }
+  .algo-stepper .as-cell.as-pop { border-color: var(--sl-color-red); background: color-mix(in srgb, var(--sl-color-red) 28%, var(--sl-color-bg)); color: var(--sl-color-red-high, var(--sl-color-text)); }
+  .algo-stepper .as-cell.as-top { border-color: var(--sl-color-accent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sl-color-accent) 45%, transparent); }
+  .algo-stepper .as-cell.as-hot { border-color: #e0901b; background: color-mix(in srgb, #e0901b 32%, var(--sl-color-bg)); color: var(--sl-color-text); animation: as-pulse 1.3s ease-in-out infinite; }
+  .algo-stepper .as-cell.as-in { border-color: var(--sl-color-accent); background: color-mix(in srgb, var(--sl-color-accent) 16%, var(--sl-color-bg)); }
+  .algo-stepper .as-cell.as-done { opacity: .45; }
+  .algo-stepper .as-cell.as-flash { animation: as-flash .55s ease; }
+  .algo-stepper .as-cell.as-enter { animation: as-enter .35s cubic-bezier(.34,1.56,.64,1); }
+  .algo-stepper .as-cell.as-cur.as-flash { animation: as-pulse 1.3s ease-in-out infinite, as-flash .55s ease; }
+  .algo-stepper .as-empty { font: var(--sl-text-xs)/2.4 var(--__sl-font-mono, monospace); color: var(--sl-color-gray-3); }
+  .algo-stepper .as-grid-viz { display: flex; flex-direction: column; gap: .3rem; }
+  .algo-stepper .as-grid-label { font-size: var(--sl-text-xs); color: var(--sl-color-gray-3); min-height: 1rem; }
+  .algo-stepper .as-grid { display: flex; flex-direction: column; gap: .3rem; }
+  .algo-stepper .as-grid-row { gap: .3rem; flex-wrap: nowrap; }
+  .algo-stepper .as-grid .as-cell { min-width: 2rem; width: 2rem; height: 2rem; }
+  .algo-stepper .as-note { margin: 0; min-height: 2.6rem; padding: .55rem .7rem; font-size: var(--sl-text-sm); color: var(--sl-color-text); font-family: var(--__sl-font-mono, monospace); background: var(--sl-color-gray-7, var(--sl-color-gray-6)); border-left: 3px solid var(--sl-color-accent); border-radius: .3rem; }
+  .algo-stepper .as-controls { display: flex; align-items: center; gap: .45rem; padding: .6rem .85rem; border-top: 1px solid var(--sl-color-gray-5); background: var(--sl-color-gray-6); flex-wrap: wrap; }
+  .algo-stepper .as-btn { font: 600 var(--sl-text-xs) system-ui; padding: .4rem .7rem; border-radius: .4rem; border: 1px solid var(--sl-color-gray-4); background: var(--sl-color-bg); color: var(--sl-color-text); cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+  .algo-stepper .as-btn:hover { border-color: var(--sl-color-accent); color: var(--sl-color-accent-high); }
+  .algo-stepper .as-btn.as-primary { background: var(--sl-color-accent); color: var(--sl-color-white); border-color: var(--sl-color-accent); }
+  .algo-stepper .as-btn.as-primary:hover { background: var(--sl-color-accent-high); color: var(--sl-color-white); }
+  .algo-stepper .as-play.as-playing { background: var(--sl-color-red, #c0392b); border-color: var(--sl-color-red, #c0392b); color: #fff; }
+  .algo-stepper .as-speed-label { font-size: var(--sl-text-xs); color: var(--sl-color-gray-3); display: flex; align-items: center; gap: .35rem; }
+  .algo-stepper .as-speed { max-width: 7rem; accent-color: var(--sl-color-accent); }
+  .algo-stepper .as-counter { margin-left: auto; font: 600 var(--sl-text-xs) var(--__sl-font-mono, monospace); color: var(--sl-color-gray-1); }
+  @keyframes as-pulse { 0%,100% { box-shadow: 0 4px 10px color-mix(in srgb, var(--sl-color-accent) 35%, transparent); } 50% { box-shadow: 0 4px 18px color-mix(in srgb, var(--sl-color-accent) 70%, transparent); } }
+  @keyframes as-flash { 0% { background: var(--sl-color-accent); color: var(--sl-color-white); } 100% {} }
+  @keyframes as-enter { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .algo-stepper .as-cell { transition: none; animation: none !important; } }
+</style>

@@ -1,0 +1,149 @@
+---
+title: "3983 — Subsequence After One Replacement"
+description: One character of s may become any letter, so it is a wildcard that still costs one position of t. Solve it with an earliest-prefix / latest-suffix gap test, or a two-state scan.
+draft: false
+sidebar: { order: 3983, label: "3983 — Subsequence After One Replacement" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "30 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["The two-pointer subsequence check (392. Is Subsequence)", "Why a replaceable character behaves like a wildcard that still consumes one position of t"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3983, frames as frames3983 } from '../../../../components/traces/lc3983';
+import { pseudo as pseudo3983a, frames as frames3983a } from '../../../../components/traces/lc3983-a';
+
+**Medium**, tags: Two Pointers, String. Original: [leetcode.com/problems/subsequence-after-one-replacement](https://leetcode.com/problems/subsequence-after-one-replacement/).
+
+## The challenge
+
+Given lowercase strings `s` and `t`, you may replace **at most one** character of `s` with any lowercase letter. Return whether `s` can then be a subsequence of `t`.
+
+| `s` | `t` | Answer | Why |
+|---|---|---|---|
+| `"cat"` | `"chat"` | `true` | already a subsequence, no replacement needed |
+| `"abc"` | `"axc"` | `true` | replace `b` with `x` |
+| `"plane"` | `"apple"` | `false` | no single replacement is enough |
+| `"abc"` | `"ab"` | `false` | the wildcard still needs its own position of `t` |
+
+Constraints: `1 <= s.length, t.length <= 10^5`. Running a subsequence check for every candidate index is O(n·m), about 10^10 — too slow. The target is O(n + m).
+
+## The idea
+
+The replaced character can become **whatever letter is needed**, so it matches any single character of `t`: it is a **wildcard**. The one thing it is not is free — it still uses up one position of `t`. That is the whole problem: place a wildcard that consumes one `t` slot, with the rest of `s` still matching around it.
+
+**Option A — earliest prefix, latest suffix.** Precompute `left[i]`: how many characters of `t` are consumed to match `s[0..i)` as **early** as possible. If `left[m] <= n`, `s` is already a subsequence — return `true` before even considering a replacement. Then precompute `right[i]`: the **latest** index of `t` at which a match of `s[i..]` can start. Index `i` works as the wildcard when `left[i] < right[i+1]`: the prefix ends before `left[i]`, the suffix starts at `right[i+1]`, and at least one free position of `t` lies between them. The comparison is strict — with `left[i] == right[i+1]` there is no slot left for the wildcard.
+
+**Option B — two-state scan.** Track two counters in one sweep of `t`: `plain` (characters of `s` matched with no replacement) and `replaced` (the most matched with the replacement already spent). At each `t` char you may spend the wildcard here (`plain + 1`) or keep matching plainly (`replaced + 1` on a match). Take the larger — at the same `t` position, having matched more of `s` is never worse. It is a two-state machine in O(1) space.
+
+## How the logic flows
+
+Trace option B on `s = "aab"`, `t = "axb"`. The key is that `replaced` reads the **old** `plain`, so one `t` character is never counted in both states. This input has a duplicate letter and — unlike the already-matching `true` cases — is **not** already a subsequence, so the wildcard is essential. `m = 3`.
+
+| `t` char | `use = plain + 1` | `keep` | `replaced` | `plain` after |
+|---|---|---|---|---|
+| `a` | 1 | `a == a` → 1 | 1 | 1 |
+| `x` | 2 | `a ≠ x` → 1 | 2 | 1 (stuck) |
+| `b` | 2 | `b == b` → 3 | 3 | 1 |
+
+<Diagram id="lc3983-trace-hard" title="3983: the two-state scan on aab / axb" static={false} height={420} />
+
+`plain` never passes 1, so `"aab"` is not a subsequence of `"axb"` on its own — the wildcard carries the match. Two subtleties to notice. **The duplicate forces a choice**: the first `a` is matched plainly (`plain → 1`), leaving the *second* `a` of `s` to be the replaced character, spent on `x` at `t[1]`. **Update order is load-bearing**: at `t[0]`, `use` reads the *old* `plain` (0) to get 1; advance `plain` first and that single `a` would count in both states. `replaced` reaches `m = 3`, so the answer is `true`.
+
+## The solutions
+
+### A — earliest prefix, latest suffix, O(n + m)
+
+```java
+public boolean canMakeSubsequence(String s, String t) {
+    int m = s.length(), n = t.length();
+    if (m > n) return false;                        // s longer than t can never be a subsequence, even with a swap
+
+    // left[i]: characters of t consumed to match s[0..i) as early as possible; n + 1 = impossible
+    int[] left = new int[m + 1];
+    Arrays.fill(left, n + 1);                        // default "impossible" sentinel; a real value is always <= n
+    left[0] = 0;                                     // matching nothing consumes zero characters of t
+    for (int i = 0, j = 0; i < m; i++) {             // j never resets: greedy left scan over t is monotone
+        while (j < n && t.charAt(j) != s.charAt(i)) j++;  // skip t chars until s[i] is found
+        if (j == n) break;                           // ran off t: s[i..] unmatchable, leave rest as n+1
+        left[i + 1] = ++j;                           // consumed through t[j]; advance past it for the next char
+    }
+    if (left[m] <= n) return true;                   // all of s matched with no swap: already a subsequence
+
+    // right[i]: largest index in t where a match of s[i..] can start; -1 = impossible
+    int[] right = new int[m + 1];
+    Arrays.fill(right, -1);                          // default "impossible" sentinel for the suffix scan
+    right[m] = n;                                    // empty suffix "starts" past the end (sentinel for the gap test)
+    for (int i = m - 1, j = n - 1; i >= 0; i--) {    // mirror scan: match s from the right, latest positions in t
+        while (j >= 0 && t.charAt(j) != s.charAt(i)) j--; // walk t backwards to the next s[i]
+        if (j < 0) break;                            // ran off the front: s[..i] unmatchable from the right
+        right[i] = j--;                              // s[i] lands at t[j]; step back for the preceding char
+    }
+
+    for (int i = 0; i < m; i++) {                    // try each i as the one replaced (wildcard) character
+        if (left[i] < right[i + 1]) return true; // a free position of t for the replaced s[i]
+    }                                               // strict <: prefix ends before right[i+1], leaving >=1 slot for the wildcard
+    return false;
+}
+```
+
+Step the two greedy scans and the gap test yourself — ▶ Play or Step ▶ one event at a time:
+
+<AlgoStepper id="step-3983-a" title="Option A — stepped" pseudo={pseudo3983a} frames={frames3983a} />
+
+### B — two-state scan, O(n), O(1) space
+
+```java
+public boolean canMakeSubsequence(String s, String t) {
+    int m = s.length();
+    int plain = 0;    // characters of s matched with no replacement
+    int replaced = 0; // most characters of s matched with the replacement used
+    for (int j = 0; j < t.length(); j++) {           // one left-to-right sweep of t
+        char ch = t.charAt(j);
+        int useItHere = Math.min(plain + 1, m);      // spend the wildcard on this t char: plain progress + 1, capped at m
+        int keepMatching = replaced < m && s.charAt(replaced) == ch ? replaced + 1 : replaced; // wildcard already spent: plain match
+        replaced = Math.max(useItHere, keepMatching); // reads the old value of plain
+        if (plain < m && s.charAt(plain) == ch) plain++; // then advance the no-replacement state; guard s[plain] in-bounds
+    }
+    return plain == m || replaced == m;              // all of s matched either without a swap or with one
+}
+```
+
+Step the one-sweep two-state machine yourself — ▶ Play or Step ▶ one iteration at a time:
+
+<AlgoStepper id="step-3983-b" title="Option B — stepped" pseudo={pseudo3983} frames={frames3983} />
+
+## Traps
+
+- **Treating the wildcard as free.** It still needs its own character of `t`: `"abc"` against `"ab"` is `false`.
+- **`<=` in option A.** With `left[i] == right[i+1]` there is no position left for the wildcard; the gap test must be strict.
+- **Update order in option B.** `replaced` must be computed from the **old** `plain`, otherwise one character of `t` is used twice.
+- **Reading past the end of `s`.** Guard `s.charAt(...)` with `< m`, and cap `plain + 1` at `m`.
+
+## Verify
+
+- Examples: `"cat"` / `"chat"` → `true`; `"plane"` / `"apple"` → `false`.
+- Edge cases: `"a"` / `"b"` → `true`; `"abc"` / `"ab"` → `false`; `"abc"` / `"axc"` → `true`; `"abc"` / `"acb"` → `false`; `"ab"` / `"ba"` → `false`.
+- Cross-check both options against the brute force (every index × every letter) on random strings over `abc`.
+
+<Aside type="tip" title="Which one to submit">
+B is the shortest and runs in O(1) space. A is easier to reason about when you want to see exactly where the prefix and suffix meet — each greedy scan is testable on its own.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the replaced character is a wildcard that still consumes one position of `t`.
+- [ ] You can state the gap test `left[i] < right[i+1]` and why it is strict.
+- [ ] You can say why option B's `replaced` must read the old `plain`.
+- [ ] You can show the `"abc"` / `"ab"` case and why it is `false`.
+
+## Sources
+
+- [LeetCode 3983 — Subsequence After One Replacement](https://leetcode.com/problems/subsequence-after-one-replacement/): statement, examples, constraints
+- [Is Subsequence (392)](https://leetcode.com/problems/is-subsequence/): the base two-pointer check this builds on
+- [Make String a Subsequence Using Cyclic Increments (2825)](https://leetcode.com/problems/make-string-a-subsequence-using-cyclic-increments/): subsequence matching with a relaxed match rule
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

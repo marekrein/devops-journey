@@ -1,0 +1,165 @@
+---
+title: "1992 — Find All Groups of Farmland"
+description: Every group is a full rectangle, so its top-left cell identifies it. Scan row-major, spot the corners, walk down and right. O(m·n), O(1) extra.
+draft: false
+sidebar: { order: 1992, label: "1992 — Find All Groups of Farmland" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "25 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Row-major scan reaches a rectangle's top-left cell first", "Iterative flood fill with an explicit stack"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo1992, frames as frames1992 } from '../../../../components/traces/lc1992';
+import { pseudo as pseudo1992b, frames as frames1992b } from '../../../../components/traces/lc1992-b';
+
+**Medium**, tags: Array, Depth-First Search, Breadth-First Search, Matrix. Original: [leetcode.com/problems/find-all-groups-of-farmland](https://leetcode.com/problems/find-all-groups-of-farmland/).
+
+## The challenge
+
+Given an `m x n` binary matrix `land` (`1` is farmland, `0` is forest), return `[r1, c1, r2, c2]` — the top-left and bottom-right corners — for every group of farmland, in any order. The problem **guarantees** every group is a full rectangle and no two groups touch side by side.
+
+| `land` | Answer |
+|---|---|
+| `[[1,0,0],[0,1,1],[0,1,1]]` | `[[0,0,0,0],[1,1,2,2]]` |
+| `[[1,1],[1,1]]` | `[[0,0,1,1]]` |
+| `[[0]]` | `[]` |
+
+Constraints: `1 <= m, n <= 300`, so at most `90 000` cells — one or two passes are fine. The rectangle guarantee is the key hint: a general flood fill is not required.
+
+## The idea
+
+A group's **top-left cell** is unique and easy to recognise without searching: it is a `1` with no `1` directly above it and no `1` directly to its left. Scan row-major and that cell is always reached before any other cell of its group.
+
+From a corner `(r, c)`, the rectangle guarantee means you can **walk straight down** column `c` to find the last farmland row `r2`, and **straight right** along row `r` to find the last farmland column `c2`. Those two corners define the whole group. The walks only ever run from a corner along one side of each rectangle, so the total work stays O(m·n).
+
+The flood-fill variant (right lane) is the general tool: visit each group with an iterative DFS, track the largest row and column reached. It costs O(m·n) extra space and is the pattern to reach for when shapes are not guaranteed rectangular.
+
+## How the logic flows
+
+A grid with four rectangles of different shapes shows the corner test rejecting the interior cells of several shapes at once, and a pair of groups that **touch only diagonally** staying separate:
+
+```
+col:   0 1 2 3 4
+row0:  ■ ■ · ■ ·
+row1:  · · · ■ ·
+row2:  ■ · · ■ ·
+row3:  ■ · · · ■
+```
+
+Four groups — a 1×2 bar, a 3×1 column, a 2×1 column, and a lone 1×1. Row-major scan, reporting each at its top-left corner:
+
+| corner | above / left | walk down → `r2` | walk right → `c2` | rectangle |
+|---|---|---|---|---|
+| (0,0) | top row / left col | row 0 | col 1 | `[0,0,0,1]` |
+| (0,3) | no `1` / no `1` | row 2 | col 3 | `[0,3,2,3]` |
+| (2,0) | above `0` / left col | row 3 | col 0 | `[2,0,3,0]` |
+| (3,4) | above `0` / left `0` | row 3 | col 4 | `[3,4,3,4]` |
+
+<Diagram id="lc1992-trace-hard" title="1992: four rectangles with one diagonal touch" static={false} height={420} />
+
+Skipped cells: `(0,1)` left is `1`; `(1,3)` and `(2,3)` above is `1`; `(3,0)` above is `1`. Result `[[0,0,0,1],[0,3,2,3],[2,0,3,0],[3,4,3,4]]`. The subtle cell is `(3,4)`: it sits diagonally against the column's `(2,3)`, but diagonal contact is not adjacency, so it stays its own 1×1 group — exactly the case an 8-direction flood fill would wrongly merge.
+
+## The solutions
+
+The corner scan uses the guarantee; the flood fill is the general fallback.
+
+### A — corner scan, O(m·n), O(1) extra
+
+```java
+public int[][] findFarmland(int[][] land) {
+    int m = land.length, n = land[0].length; // m rows, n columns
+    List<int[]> groups = new ArrayList<>(); // count of groups is unknown up front, so collect dynamically
+    for (int r = 0; r < m; r++) {
+        for (int c = 0; c < n; c++) { // row-major scan: the top-left corner of a group is always reached first
+            if (land[r][c] == 0) continue; // forest, nothing to do
+            if (r > 0 && land[r - 1][c] == 1) continue; // not the top row of its group
+            if (c > 0 && land[r][c - 1] == 1) continue; // not the left column of its group
+            int r2 = r, c2 = c; // here (r,c) is a fresh top-left corner; grow to the bottom-right
+            while (r2 + 1 < m && land[r2 + 1][c] == 1) r2++; // walk straight down column c to the last farmland row
+            while (c2 + 1 < n && land[r][c2 + 1] == 1) c2++; // walk straight right along row r to the last farmland column
+            groups.add(new int[] {r, c, r2, c2}); // rectangle guarantee: those two corners define the whole group
+        }
+    }
+    return groups.toArray(new int[0][]); // List<int[]> -> int[][]; empty prototype lets the JVM size the array
+}
+```
+
+Step the row-major corner scan yourself — ▶ Play, or ◀ / Step ▶ one event at a time:
+
+<AlgoStepper id="step-1992-a" title="Option A — stepped" pseudo={pseudo1992} frames={frames1992} />
+
+### B — flood fill, O(m·n), O(m·n) space
+
+The general pattern: an iterative DFS that tracks the furthest row and column. Works even without the rectangle guarantee.
+
+```java
+private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}; // 4-neighbour offsets: down, up, right, left
+
+public int[][] findFarmland(int[][] land) {
+    int m = land.length, n = land[0].length; // m rows, n columns
+    boolean[][] seen = new boolean[m][n]; // visited mask so each cell is processed once
+    List<int[]> groups = new ArrayList<>();
+    for (int r = 0; r < m; r++) {
+        for (int c = 0; c < n; c++) {
+            if (land[r][c] == 0 || seen[r][c]) continue; // skip forest and anything already flooded
+            int r2 = r, c2 = c; // row-major scan: the first cell seen is the top-left corner
+            Deque<int[]> stack = new ArrayDeque<>(); // explicit stack: iterative DFS avoids a 90k-deep recursion blowup
+            stack.push(new int[] {r, c});
+            seen[r][c] = true; // mark on push, not on pop, so a cell is never queued twice
+            while (!stack.isEmpty()) {
+                int[] cell = stack.pop();
+                r2 = Math.max(r2, cell[0]); // track the furthest row reached => bottom edge
+                c2 = Math.max(c2, cell[1]); // track the furthest column reached => right edge
+                for (int[] d : DIRS) {
+                    int nr = cell[0] + d[0], nc = cell[1] + d[1]; // candidate neighbour coordinates
+                    if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue; // stay inside the grid
+                    if (land[nr][nc] == 0 || seen[nr][nc]) continue; // only unvisited farmland
+                    seen[nr][nc] = true; // mark before pushing (same reason as above)
+                    stack.push(new int[] {nr, nc});
+                }
+            }
+            groups.add(new int[] {r, c, r2, c2}); // (r,c) corner found by scan order, (r2,c2) by the flood
+        }
+    }
+    return groups.toArray(new int[0][]); // List<int[]> -> int[][]
+}
+```
+
+Step the iterative flood yourself — ▶ Play, or ◀ / Step ▶ one event at a time:
+
+<AlgoStepper id="step-1992-b" title="Option B — stepped" pseudo={pseudo1992b} frames={frames1992b} />
+
+## Traps
+
+- **Recursive DFS.** A 300 × 300 block of farmland means recursion `90 000` deep and a `StackOverflowError`. Use an explicit stack or queue.
+- **Mark when pushing, not when popping.** Otherwise the same cell is pushed several times before it is first popped.
+- **Returning `int[][]`.** Collect in a `List<int[]>` and convert with `toArray(new int[0][])`.
+- **Reusing A on non-rectangles.** The corner scan is only correct because of the guarantee; don't carry it to Number of Islands.
+
+## Verify
+
+Run A and B on random grids built from non-adjacent rectangles and compare the sorted results — they must agree. Cover the edges: `[[1]]` → `[[0,0,0,0]]`, a single row, a single column, and groups that touch only diagonally (which must still be reported separately).
+
+<Aside type="tip" title="Which one to submit">
+A is the intended answer — it exploits the rectangle guarantee for O(1) extra space. B is the one to reach for when the guarantee is dropped or when you want to drill the flood-fill pattern.
+</Aside>
+
+## Done when
+
+- [ ] You can state the top-left-corner test and why row-major order reaches it first.
+- [ ] You can explain why the down/right walks keep the total at O(m·n).
+- [ ] You can say why recursive DFS is unsafe at `300 × 300` and mark-on-push matters.
+- [ ] You can name the one guarantee that makes A correct and B unnecessary.
+
+## Sources
+
+- [LeetCode 1992 — Find All Groups of Farmland](https://leetcode.com/problems/find-all-groups-of-farmland/): statement, examples, constraints
+- [Number of Islands (200)](https://leetcode.com/problems/number-of-islands/): the general flood fill
+- [Max Area of Island (695)](https://leetcode.com/problems/max-area-of-island/): flood fill that tracks a value per group
+- [Flood Fill (733)](https://leetcode.com/problems/flood-fill/): the bare template
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

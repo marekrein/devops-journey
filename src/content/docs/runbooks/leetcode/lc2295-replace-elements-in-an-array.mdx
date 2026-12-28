@@ -1,0 +1,130 @@
+---
+title: "2295 — Replace Elements in an Array"
+description: Apply value-replacement operations in O(1) each by keeping a value→index map in sync with the array. HashMap and direct-address-array solutions in modern Java, explained with diagrams.
+draft: false
+sidebar: { order: 2295, label: "2295 — Replace Elements in an Array" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "20 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["A value→index hash map (the Two Sum pattern)", "Why distinct values give each value exactly one position"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo2295, frames as frames2295 } from '../../../../components/traces/lc2295';
+import { pseudo as pseudo2295b, frames as frames2295b } from '../../../../components/traces/lc2295-b';
+
+**Medium**, tags: Array, Hash Table, Simulation. Original: [leetcode.com/problems/replace-elements-in-an-array](https://leetcode.com/problems/replace-elements-in-an-array/).
+
+## The challenge
+
+You get an array `nums` of `n` **distinct** positive integers and a list of `m` operations `[old, new]`. Each operation replaces the single element equal to `old` with `new`. It is guaranteed that when an operation runs, `old` is present in the array and `new` is not. Return the array after all operations, in order.
+
+| `nums` | `operations` | Answer |
+|---|---|---|
+| `[1,2,4,6]` | `[[1,3],[4,7],[6,1]]` | `[3,2,7,1]` |
+| `[1,2]` | `[[1,3],[2,1],[3,2]]` | `[2,1]` |
+
+Constraints: `1 <= n, m <= 10^5`, values up to `10^6`, all values distinct. Scanning the array for `old` on every operation is `10^5 × 10^5 = 10^10` steps — each operation has to be O(1).
+
+## The idea
+
+Because the values are distinct, **every value has exactly one position**. Keep a lookup from value to index, and each operation becomes three O(1) steps: find where `old` sits, overwrite that slot with `new`, and re-key the lookup so `new` now points at that index.
+
+**Why re-key on every operation.** The value `new` may be looked up by a **later** operation, so the map has to stay honest after each change. Overwrite the array in place — never rebuild the result from the map, because the map loses the original order.
+
+**Option B: a direct-address array.** Since values are bounded by `10^6`, an `int[]` indexed by value replaces the `HashMap`: no boxing, faster, and no `remove` — the old slot is simply abandoned, because an operation never asks for a value that is not in the array.
+
+## How the logic flows
+
+Trace `[4,1,7,3]` with ops `[[7,5],[4,7],[5,4],[7,5]]` — a non-monotonic case that re-keys **the same slot twice** and makes **two** values leave and come back, which is exactly where a missing re-key breaks. The answer is `[5,1,4,3]`.
+
+| op | lookup | `i` | `nums` after | `map` after |
+|---|---|---|---|---|
+| — | — | — | `[4,1,7,3]` | `{4:0, 1:1, 7:2, 3:3}` |
+| `[7,5]` | find `7` | 2 | `[4,1,5,3]` | `{4:0, 1:1, 3:3, 5:2}` |
+| `[4,7]` | find `4` | 0 | `[7,1,5,3]` | `{1:1, 3:3, 5:2, 7:0}` |
+| `[5,4]` | find `5` | 2 | `[7,1,4,3]` | `{1:1, 3:3, 7:0, 4:2}` |
+| `[7,5]` | find `7` | 0 | `[5,1,4,3]` | `{1:1, 3:3, 4:2, 5:0}` |
+
+<Diagram id="lc2295-trace-hard" title="2295: a re-key chain where 7 and 5 each leave and return" static={false} height={420} />
+
+Slot 2 is re-keyed `7 → 5 → 4`; slot 0 goes `4 → 7 → 5`. The last op `[7,5]` looks up a `7` that exists **only** because op2 wrote it — the original `7` left at op1. Likewise `5` is introduced at op1, removed at op3, and reappears at op4. Drop the re-key on any step and one of these later lookups finds nothing.
+
+## The solutions
+
+Two solutions, same three steps per operation: look up, overwrite, re-key.
+
+### A — `HashMap` value → index, O(n + m)
+
+Works for any value range. The map holds `value → index`; `remove` drops the stale key and `put` installs the new one at the same slot.
+
+```java
+public int[] arrayChange(int[] nums, int[][] operations) {
+    Map<Integer, Integer> indexOf = new HashMap<>();              // value -> its index; distinct values => one index each
+    for (int i = 0; i < nums.length; i++) indexOf.put(nums[i], i);  // O(1) lookup instead of scanning the array per op
+    for (int[] op : operations) {
+        int i = indexOf.remove(op[0]);                           // where old sits now; drop its now-stale key
+        nums[i] = op[1];                                         // overwrite in place so output order is preserved
+        indexOf.put(op[1], i);                                   // re-key: new lives at that index (and may reappear later)
+    }
+    return nums;
+}
+```
+
+Step one operation at a time — ▶ Play, or ◀ / Step ▶. The re-keyed slot in `nums` and the `val→idx` map update together:
+
+<AlgoStepper id="step-2295-a" title="Option A — stepped" pseudo={pseudo2295} frames={frames2295} />
+
+### B — `int[]` indexed by value, O(n + m + V)
+
+`V` is the value range. No boxing and no `remove`; stale slots for removed values are never queried.
+
+```java
+public int[] arrayChange(int[] nums, int[][] operations) {
+    int[] indexOf = new int[1_000_001];                          // direct-address table sized by value range (1..10^6), no boxing
+    for (int i = 0; i < nums.length; i++) indexOf[nums[i]] = i;  // the value itself is the index into the table
+    for (int[] op : operations) {
+        int i = indexOf[op[0]];                                  // old is guaranteed present, so this slot is valid
+        nums[i] = op[1];
+        indexOf[op[1]] = i;                                      // stale slots for removed values are never queried
+    }
+    return nums;
+}
+```
+
+Step the same ops over the direct-address table — ▶ Play, or ◀ / Step ▶. Only the handful of values in play are shown:
+
+<AlgoStepper id="step-2295-b" title="Option B — stepped" pseudo={pseudo2295b} frames={frames2295b} />
+
+## Traps
+
+- **Not updating the lookup.** Example 2 chains `1 → 3 → 2`; the third operation looks up a value that only exists because of the first. Skip the re-key and the chain breaks.
+- **Values that return.** In example 1 the value `1` leaves and comes back at another index. Re-keying on every operation handles it.
+- **Sizing Option B's array by `n`.** It is indexed by **value**, so it needs the value range (`10^6 + 1`), not the array length.
+- **Rebuilding the result from the map.** Order matters; write into `nums` directly.
+
+## Verify
+
+Cross-check against the linear-search version on random small inputs that respect the guarantees (`old` present, `new` absent). The cases that catch a missing re-key are chains where a replaced value is looked up later, and values that are removed and reintroduced. Anchors: `[1,2,4,6]` with `[[1,3],[4,7],[6,1]]` → `[3,2,7,1]`; `[1,2]` with `[[1,3],[2,1],[3,2]]` → `[2,1]`.
+
+<Aside type="tip" title="Which one to submit">
+A is the general answer and the one to reach for in an interview. B is strictly faster when the value range is small and bounded — no boxing, pure array reads — at the cost of a `10^6`-sized table.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why distinct values let one `value → index` map replace a per-operation array scan.
+- [ ] You can state the three O(1) steps of one operation and why the re-key is not optional.
+- [ ] You can trace example 2 and point to the operation that depends on an earlier one.
+- [ ] You can say why Option B's table is sized by the value range, not by `n`.
+
+## Sources
+
+- [LeetCode 2295 — Replace Elements in an Array](https://leetcode.com/problems/replace-elements-in-an-array/): statement, examples, constraints
+- [Two Sum (1)](https://leetcode.com/problems/two-sum/): the same value → index map
+- [Insert Delete GetRandom O(1) (380)](https://leetcode.com/problems/insert-delete-getrandom-o1/): a value → index map kept in sync with an array under updates
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

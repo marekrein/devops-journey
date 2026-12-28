@@ -1,0 +1,133 @@
+---
+title: "3732 — Maximum Product of Three Elements After One Replacement"
+description: One free replacement can always be ±10⁵, so it supplies the third factor at full size with a sign-fixing choice. The answer is the two largest magnitudes times 10⁵.
+draft: false
+sidebar: { order: 3732, label: "3732 — Maximum Product of Three Elements" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "20 min"
+  cost: "$0"
+  verified: "2026-12-25"
+  prerequisites: ["Why a sign-free third factor collapses the max-product casework", "Tracking the top two values in one pass"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3732, frames as frames3732 } from '../../../../components/traces/lc3732';
+import { pseudo as pseudo3732b, frames as frames3732b } from '../../../../components/traces/lc3732-b';
+
+**Medium**, tags: Array, Math, Greedy, Sorting. Original: [leetcode.com/problems/maximum-product-of-three-elements-after-one-replacement](https://leetcode.com/problems/maximum-product-of-three-elements-after-one-replacement/).
+
+## The challenge
+
+You must replace **exactly one** element of `nums` with any value in `[−10^5, 10^5]`, then pick three elements at distinct indices. Return the largest possible product as a `long`.
+
+| `nums` | Answer | Why |
+|---|---|---|
+| `[-5,7,0]` | `3 500 000` | replace `0` with `−10^5`: `(−5) × 7 × (−10^5)` |
+| `[-4,-2,-1,-3]` | `1 200 000` | two biggest magnitudes `4`, `3`, times `10^5` |
+| `[0,10,0]` | `0` | second-largest magnitude is `0` |
+
+Constraints: `3 <= nums.length <= 10^5`, `-10^5 <= nums[i] <= 10^5`. The product can reach `10^5 × 10^5 × 10^5 = 10^15`, far beyond `int`.
+
+## The idea
+
+The replaced element can be `+10^5` or `−10^5`, so it can **always** fix the sign of the product. Using it as one of the three factors — at full magnitude `10^5`, with whichever sign makes the product positive — is never worse than leaving it out.
+
+That removes all the sign casework that the no-replacement version (628) needs. What remains is choosing the other two factors from the original array. Their sign no longer matters, only their size, so take the **two largest absolute values**. The answer is:
+
+`|a| × |b| × 10^5`
+
+## How the logic flows
+
+Trace the one-pass top-two tracker on `[-6,40000,-90000,2,85000,-1]`. Keep `first` and `second` as the two largest magnitudes seen; when a bigger magnitude arrives, the old `first` slides into `second`. This interleaved array overwrites `first` twice, lands its top magnitude on a **negative** (`−90000`) and its runner-up on a **positive** (`85000`), and demotes a `40000` that briefly looked like the winner.
+
+| `x` | `|x|` | action | `first` | `second` |
+|---|---|---|---|---|
+| start | — | — | 0 | 0 |
+| −6 | 6 | `6 greater than first` → `first=6` | 6 | 0 |
+| 40000 | 40000 | `40000 greater than first` → shift, `first=40000` | 40000 | 6 |
+| −90000 | 90000 | `90000 greater than first` → shift, `first=90000` | 90000 | 40000 |
+| 2 | 2 | fits neither | 90000 | 40000 |
+| 85000 | 85000 | `85000 greater than second` → `second=85000` | 90000 | 85000 |
+| −1 | 1 | fits neither | 90000 | 85000 |
+
+<Diagram id="lc3732-trace-hard" title="3732: top-two magnitudes on [−6, 40000, −90000, 2, 85000, −1]" static={false} height={420} />
+
+`first × second × 10^5 = 90000 × 85000 × 10^5 = 765 000 000 000 000`. The winning pair is `−90000` and `85000` — opposite signs, neither at an array end — which only the absolute-value comparison surfaces. A signed-max scan would have grabbed `85000` and `40000` and lost a third of the product.
+
+## The solutions
+
+Two routes to the same two magnitudes.
+
+### A — one pass, O(n)
+
+Track the two largest absolute values; no sorting, O(1) extra space.
+
+```java
+public long maxProduct(int[] nums) {
+    long first = 0, second = 0; // two largest absolute values; long so the final product can't overflow
+    for (int x : nums) {
+        long abs = Math.abs((long) x); // cast before abs: Math.abs(Integer.MIN_VALUE) would overflow as int
+        if (abs > first) { // new max: demote old max, promote this one
+            second = first;
+            first = abs;
+        } else if (abs > second) { // fits only as the runner-up
+            second = abs;
+        }
+    }
+    return first * second * 100_000L; // replaced element = ±10^5 fixes the sign; multiply the two biggest magnitudes
+}
+```
+
+Step the tracker yourself — ▶ Play, or ◀ / Step ▶ one element at a time. The pseudocode line, the `nums` pointer, the two kept magnitudes and the running product update together, like a debugger:
+
+<AlgoStepper id="step-3732-a" title="Option A — stepped" pseudo={pseudo3732} frames={frames3732} />
+
+### B — sort absolute values, O(n log n)
+
+Quickest to write: materialise the magnitudes, sort, take the last two.
+
+```java
+public long maxProduct(int[] nums) {
+    int n = nums.length;
+    long[] abs = new long[n]; // long[] so abs values and the product stay exact
+    for (int i = 0; i < n; i++) abs[i] = Math.abs((long) nums[i]); // cast before abs to avoid int overflow at MIN_VALUE
+    Arrays.sort(abs); // ascending: the two biggest magnitudes land at the end
+    return abs[n - 1] * abs[n - 2] * 100_000L; // top two magnitudes times the ±10^5 replacement
+}
+```
+
+Step the sort route — ▶ Play, or ◀ / Step ▶. Each `|value|` is materialised into the `by |v|` lane, the lane sorts, and the last two cells (shown as `in`) become the two factors:
+
+<AlgoStepper id="step-3732-b" title="Option B — stepped" pseudo={pseudo3732b} frames={frames3732b} />
+
+## Traps
+
+- **Largest values instead of largest magnitudes.** In `[-4,-2,-1,-3]` the best pair is `−4` and `−3`. Compare absolute values.
+- **`int` multiplication.** Convert to `long` before the first multiply; `10^15` overflows `int` silently.
+- **`Math.abs(Integer.MIN_VALUE)`.** Cast to `long` first, or `abs` returns a negative number.
+- **Carrying over 628's sign casework.** The free replacement removes it entirely.
+
+## Verify
+
+Compare against a brute force — try each index with `+10^5` and `−10^5`, then every triple — on random arrays of length 3 to 7. Check the boundary examples too: `[0,10,0]` must return `0` (the formula already does, since the second magnitude is `0`) and three copies of `−10^5` must return `10^15`.
+
+<Aside type="tip" title="Which one to submit">
+A is the clean O(n) answer and shows you spotted the top-two pattern. B is a safe fallback when you want the shortest correct code and don't mind the sort.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why the replaced element is always worth including as a factor.
+- [ ] You can say why only magnitudes matter for the other two factors.
+- [ ] You can show the `[-4,-2,-1,-3]` case where signed-max picks the wrong pair.
+- [ ] You can point to the `long` casts that stop overflow at `MIN_VALUE` and at the product.
+
+## Sources
+
+- [LeetCode 3732 — Maximum Product of Three Elements After One Replacement](https://leetcode.com/problems/maximum-product-of-three-elements-after-one-replacement/): statement, examples, constraints
+- [Maximum Product of Three Numbers (628)](https://leetcode.com/problems/maximum-product-of-three-numbers/): the version without a replacement, where signs do matter
+- [Maximum Product of Two Elements in an Array (1464)](https://leetcode.com/problems/maximum-product-of-two-elements-in-an-array/): top-two tracking in one pass
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

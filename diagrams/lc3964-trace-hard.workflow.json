@@ -18,7 +18,7 @@
     { "id": "mark", "label": "1 · mark what is already lit (difference array)" },
     { "id": "scan", "label": "2 · scan left to right, fix the first dark spot" }
   ],
-  "mainPath": ["road", "dark", "fix2", "skip", "fix10", "answer"],
+  "mainPath": ["road", "b0", "b6", "dark", "fix2", "skip", "fix10", "answer"],
   "nodes": [
     { "id": "road", "lane": "mark", "col": 0, "type": "external", "label": "lights, n=11", "sublabel": "bulbs at 0 (v=1), 6 (v=3)" },
     { "id": "b0", "lane": "mark", "col": 1, "type": "database", "label": "bulb 0, v=1", "sublabel": "[−1,1] clips to [0,1]" },

@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3964: lighting [1,0,0,0,0,0,3,0,0,0,0] with two extra bulbs",
+    "output": "lc3964-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Road in / answer out" },
+        "database": { "label": "Coverage from existing bulbs" },
+        "backend": { "label": "Greedy scan step" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "mark", "label": "1 · mark what is already lit (difference array)" },
+    { "id": "scan", "label": "2 · scan left to right, fix the first dark spot" }
+  ],
+  "mainPath": ["road", "dark", "fix2", "skip", "fix10", "answer"],
+  "nodes": [
+    { "id": "road", "lane": "mark", "col": 0, "type": "external", "label": "lights, n=11", "sublabel": "bulbs at 0 (v=1), 6 (v=3)" },
+    { "id": "b0", "lane": "mark", "col": 1, "type": "database", "label": "bulb 0, v=1", "sublabel": "[−1,1] clips to [0,1]" },
+    { "id": "b6", "lane": "mark", "col": 2, "type": "database", "label": "bulb 6, v=3", "sublabel": "lights [3,9]" },
+    { "id": "dark", "lane": "mark", "col": 3, "type": "database", "label": "prefix sum", "sublabel": "dark: 2 and 10" },
+    { "id": "fix2", "lane": "scan", "col": 3, "type": "backend", "label": "i=2 dark", "sublabel": "bulb at 3 lights [2,4]", "tag": "count=1" },
+    { "id": "skip", "lane": "scan", "col": 4, "type": "backend", "label": "i=5…9 lit", "sublabel": "step through, no bulb" },
+    { "id": "fix10", "lane": "scan", "col": 5, "type": "backend", "label": "i=10 dark", "sublabel": "i+1=11 off road → bulb at 10", "tag": "count=2" },
+    { "id": "answer", "lane": "mark", "col": 5, "type": "external", "label": "answer", "sublabel": "2 extra bulbs" }
+  ],
+  "edges": [
+    { "id": "r-b0", "from": "road", "to": "b0", "label": "diff[0]++, diff[2]−−" },
+    { "id": "b0-b6", "from": "b0", "to": "b6", "label": "diff[3]++, diff[10]−−" },
+    { "id": "b6-dark", "from": "b6", "to": "dark", "label": "covered[k] = sum>0" },
+    { "id": "dark-fix2", "from": "dark", "to": "fix2", "label": "first dark i=2", "variant": "emphasis" },
+    { "id": "fix2-skip", "from": "fix2", "to": "skip", "label": "i += 3" },
+    { "id": "skip-fix10", "from": "skip", "to": "fix10", "label": "i++ while lit" },
+    { "id": "fix10-answer", "from": "fix10", "to": "answer", "label": "clamp min(i+1, n−1)", "variant": "emphasis", "role": "return" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Why i+1, not i",
+      "items": [
+        "a new bulb covers j−1..j+1, so placing it one step right of the first dark spot still covers it",
+        "it also reaches two more positions to the right: the furthest-right valid choice"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Difference array, not n×v marking",
+      "items": [
+        "v can be as large as n, so marking each bulb's range directly is O(n²) worst case",
+        "two writes per bulb and one prefix sum give coverage in O(n)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Edge clamps",
+      "items": [
+        "existing bulbs: max(0, i−v) and min(n−1, i+v); diff needs n+1 slots",
+        "new bulb at the last position: min(i+1, n−1) keeps it on the road"
+      ]
+    }
+  ]
+}

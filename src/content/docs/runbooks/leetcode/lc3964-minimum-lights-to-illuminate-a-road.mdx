@@ -1,0 +1,156 @@
+---
+title: "3964 — Minimum Lights to Illuminate a Road"
+description: Mark what the existing bulbs already light with a difference array, then walk left to right and drop each new bulb one step past the first dark position. Two linear passes, no sorting.
+draft: false
+sidebar: { order: 3964, label: "3964 — Minimum Lights to Illuminate a Road" }
+runbook:
+  track: LeetCode
+  level: Intermediate
+  time: "25 min"
+  cost: "$0"
+  verified: "2026-12-28"
+  prerequisites: ["Difference array: +1 at start, −1 after end, prefix-sum to read", "Greedy interval covering: fix the leftmost gap with the rightmost valid choice"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3964, frames as frames3964 } from '../../../../components/traces/lc3964';
+
+**Medium**, tags: Array, Prefix Sum. Original: [leetcode.com/problems/minimum-lights-to-illuminate-a-road](https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/).
+
+## The challenge
+
+`lights[i] = v > 0` is a working bulb at position `i` lighting `max(0, i−v) … min(n−1, i+v)`; `0` is no bulb. You may add bulbs anywhere, but each new one lights only `j−1 … j+1`. Return the minimum number of new bulbs so every position is lit.
+
+| `lights` | Answer | Why |
+|---|---|---|
+| `[0,0,0,0]` | `2` | bulb at 1 lights 0–2, bulb at 3 lights 2–3 |
+| `[0,0,0,2,0]` | `1` | bulb 3 (v=2) already lights 1–4; one new bulb at 1 lights 0 |
+| `[1,0,0,0,0,0,3,0,0,0,0]` | `2` | existing bulbs light 0–1 and 3–9; dark spots 2 and 10 each need one bulb |
+
+Constraints: `1 <= n <= 10^5`, `0 <= lights[i] <= n`. The second bound matters: a single bulb can light the whole road, so marking each bulb's range cell by cell is O(n²) in the worst case.
+
+## The idea
+
+Two independent sub-problems, each linear.
+
+**1. What is already lit.** Instead of painting every covered cell for every bulb, record each bulb as two writes in a difference array: `diff[lo]++` and `diff[hi+1]--`, where `lo` and `hi` are the clipped ends. A running sum over `diff` is then the number of bulbs covering each position, and `> 0` means lit. `diff` needs `n+1` slots because `hi+1` can equal `n`.
+
+**2. Fill the gaps greedily.** Scan from the left. The first dark position `i` must be lit by a new bulb at `i−1`, `i`, or `i+1`. Choosing `i+1` covers everything the other two would (nothing left of `i` is dark any more) and additionally reaches `i+2`, so it is never worse. Place it, count it, and jump to `i+3`, the first position it cannot reach. If `i+1` falls off the road, clamp to `n−1`: that still covers `i`, because then `i` is `n−1`.
+
+Positions lit by the existing bulbs are simply skipped. The scan never backtracks, so the greedy pass is O(n) too.
+
+## How the logic flows
+
+Trace `[1,0,0,0,0,0,3,0,0,0,0]`. It exercises every edge of the algorithm: the bulb at 0 clips on the left (`[−1,1]` becomes `[0,1]`), the bulb at 6 with `v=3` is a wide range the difference array handles in two writes, and the last dark position sits at `n−1`, where `i+1` would leave the road.
+
+| phase | step | effect |
+|---|---|---|
+| mark | bulb 0, v=1 | `diff[0]++`, `diff[2]--` → lights 0–1 |
+| mark | bulb 6, v=3 | `diff[3]++`, `diff[10]--` → lights 3–9 |
+| mark | prefix sum | covered = `11011111110`; dark: 2, 10 |
+| scan | `i=0,1` lit | step |
+| scan | `i=2` dark | bulb at 3 lights 2–4, `count=1`, jump to 5 |
+| scan | `i=5…9` lit | step |
+| scan | `i=10` dark | `i+1=11` off road → bulb at 10 lights 9–10, `count=2` |
+
+<Diagram id="lc3964-trace-hard" title="3964: two passes over [1,0,0,0,0,0,3,0,0,0,0]" static={false} height={460} />
+
+Output: `2`. Note that the second bulb was forced onto position 10, not 11: without the `min(i+1, n−1)` clamp you would index past the array or, in a pure counter, still get the right count but the wrong placement.
+
+## The solutions
+
+Same two passes, two ways of expressing the coverage.
+
+### A — difference array + greedy scan
+
+```java
+public int minLights(int[] lights) {
+    int n = lights.length;
+    int[] diff = new int[n + 1]; // n+1: the "−1" write for a bulb ending at n−1 lands on index n
+    for (int i = 0; i < n; i++) {
+        int v = lights[i];
+        if (v == 0) continue; // no working bulb here
+        diff[Math.max(0, i - v)]++; // coverage starts at the clipped left end
+        diff[Math.min(n - 1, i + v) + 1]--; // and stops just after the clipped right end
+    }
+    int count = 0;
+    int run = 0; // running sum of diff = number of existing bulbs lighting position i
+    int i = 0;
+    while (i < n) {
+        run += diff[i];
+        if (run > 0) { i++; continue; } // already lit: nothing to do
+        count++; // dark: one more bulb, placed at min(i+1, n−1); it lights i..i+2
+        // skip the two positions the new bulb lights; carry their diff deltas so run stays correct
+        for (int k = i + 1; k <= Math.min(n - 1, i + 2); k++) run += diff[k];
+        i += 3;
+    }
+    return count;
+}
+```
+
+The inner `for` is the only subtle line: when we jump over `i+1` and `i+2` we must still add their `diff` deltas, otherwise `run` drifts and later positions are misjudged. Step through it:
+
+<AlgoStepper id="step-3964-a" title="Option A — stepped" pseudo={pseudo3964} frames={frames3964} />
+
+### B — explicit `covered[]` array
+
+Materialise the coverage first, then scan a boolean array. One more O(n) array, but the scan loop becomes trivial to read and the `run` bookkeeping disappears.
+
+```java
+public int minLights(int[] lights) {
+    int n = lights.length;
+    int[] diff = new int[n + 1];
+    for (int i = 0; i < n; i++) {
+        if (lights[i] == 0) continue;
+        diff[Math.max(0, i - lights[i])]++;
+        diff[Math.min(n - 1, i + lights[i]) + 1]--;
+    }
+    boolean[] covered = new boolean[n];
+    for (int k = 0, run = 0; k < n; k++) {
+        run += diff[k];
+        covered[k] = run > 0; // resolve the difference array once, up front
+    }
+    int count = 0;
+    for (int i = 0; i < n; ) {
+        if (covered[i]) { i++; continue; }
+        count++; // new bulb at min(i+1, n−1) lights i, i+1, i+2
+        i += 3; // no bookkeeping: coverage is already resolved
+    }
+    return count;
+}
+```
+
+Same frames drive it, since the two options differ only in when the prefix sum is resolved:
+
+<AlgoStepper id="step-3964-b" title="Option B — stepped" pseudo={pseudo3964} frames={frames3964} />
+
+## Traps
+
+- **Painting ranges directly.** `for k in i−v..i+v: covered[k] = true` is O(n·v); with `v` up to `n` that is 10¹⁰ cell writes. Use the difference array.
+- **`diff` sized `n`.** A bulb whose range ends at `n−1` writes `diff[n]`. Allocate `n+1`.
+- **Placing the new bulb at `i`.** Correct but wasteful: it only reaches `i+1`. Placing at `i+1` reaches `i+2` as well; that is the whole greedy argument.
+- **Jumping without the deltas (Option A).** Skipping `i+1`, `i+2` while leaving their `diff` contributions out of `run` corrupts every later coverage test.
+- **Forgetting the clamp.** `i+1` can be `n`; the bulb goes at `n−1`. The count is unaffected, the placement is not.
+
+## Verify
+
+Both statement examples, then the constraint edges: `[0]` → `1`, `[1]` → `0`, and a road where one bulb has `v = n` → `0`. For time, run `n = 10^5` all-zero (answer `33334`, every bulb lights three cells) and `n = 10^5` with `v = n` everywhere (answer `0`); the second one is what kills the naive painting approach.
+
+<Aside type="tip" title="Which one to submit">
+B is the one to write under pressure: the coverage array makes the greedy loop obviously correct. A saves one array and is what you'd reach for once the pattern is familiar.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why a new bulb at `i+1` is never worse than one at `i−1` or `i`.
+- [ ] You can say why `diff` needs `n+1` slots.
+- [ ] You can state the complexity of the naive painting approach and why the constraint `lights[i] <= n` makes it fail.
+- [ ] You can show what goes wrong in Option A if the skipped `diff` deltas are not added to `run`.
+
+## Sources
+
+- [LeetCode 3964 — Minimum Lights to Illuminate a Road](https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/): statement, examples, constraints, hints
+- [Minimum Number of Taps to Open to Water a Garden (1326)](https://leetcode.com/problems/minimum-number-of-taps-to-open-to-water-a-garden/): greedy interval covering on a line
+- [Car Pooling (1094)](https://leetcode.com/problems/car-pooling/): difference array for range updates
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

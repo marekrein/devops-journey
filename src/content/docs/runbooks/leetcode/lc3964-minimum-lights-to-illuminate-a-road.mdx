@@ -54,7 +54,8 @@ Trace `[1,0,0,0,0,0,3,0,0,0,0]`. It exercises every edge of the algorithm: the b
 | scan | `i=5…9` lit | step |
 | scan | `i=10` dark | `i+1=11` off road → bulb at 10 lights 9–10, `count=2` |
 
-<Diagram id="lc3964-trace-hard" title="3964: two passes over [1,0,0,0,0,0,3,0,0,0,0]" static={false} height={460} />
+{/* Workflow diagram pending Archify deliver — re-enable once public/diagrams/lc3964-trace-hard.html exists:
+<Diagram id="lc3964-trace-hard" title="3964: two passes over [1,0,0,0,0,0,3,0,0,0,0]" static={false} height={460} /> */}
 
 Output: `2`. Note that the second bulb was forced onto position 10, not 11: without the `min(i+1, n−1)` clamp you would index past the array or, in a pure counter, still get the right count but the wrong placement.
 

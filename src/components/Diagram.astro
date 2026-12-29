@@ -14,7 +14,10 @@ const base = `/diagrams/${id}`;
     <img class="dj-dark" src={`${base}-dark.svg`} alt={title} loading="lazy" />
   </picture>
   )}
-  <figcaption>{title} · <a href={`${base}.html`} target="_blank" rel="noopener">open full screen</a></figcaption>
+  <figcaption>
+    {title} · <a href={`${base}.html?present=1`} target="_blank" rel="noopener">▶ play the flow</a> · <a href={`${base}.html`} target="_blank" rel="noopener">open full screen</a>
+    <span class="dj-hint">Interactive: click any node to trace a path, then press ▶ Play (or <kbd>F</kbd> for presentation mode) to animate the flow.</span>
+  </figcaption>
 </figure>
 <script>
   // Keep the embedded viewer on the same light/dark theme as the site.
@@ -36,6 +39,8 @@ const base = `/diagrams/${id}`;
   .dj-diagram-static img { width: 100%; height: auto; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; }
   :root[data-theme='light'] .dj-dark, :root:not([data-theme='light']) .dj-light { display: none; }
   .dj-diagram figcaption { margin-top: .4rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  .dj-diagram figcaption .dj-hint { display: block; margin-top: .15rem; opacity: .8; }
+  .dj-diagram figcaption kbd { font-size: .85em; padding: 0 .3em; border: 1px solid var(--sl-color-gray-5); border-radius: .25rem; }
   @media (max-width: 50rem) {
     .dj-diagram.dj-has-static iframe { display: none; }
     .dj-diagram.dj-has-static .dj-diagram-static { display: block; }

@@ -5,12 +5,24 @@ draft: false
 sidebar: { order: 11, label: "Diagrams — Concurrency" }
 ---
 import Diagram from '../../../../components/Diagram.astro';
+import { Aside } from '@astrojs/starlight/components';
 
-Thread states, virtual threads, happens-before, ThreadPoolExecutor, work stealing and AQS locks. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+**Concurrency** is about making many things happen at once without them tripping over each other. These diagrams show how Java runs tasks on threads, the new lightweight 'virtual' threads, the rule that lets one thread safely see another's work, and how its thread pools and locks behave.
+
+<Aside type="tip" title="New to this? Read this first">
+Each section opens with a one-line **In plain terms** summary. The interactive diagram and the exact, spec-backed detail follow for those who want them — skip that if you only want the idea. Click any node to follow its connections, or open the diagram full screen.
+</Aside>
+
+Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 ## How a Java thread moves between Thread.State values
 
+**In plain terms —** the life story of a thread — the states it passes through from created to finished, and what makes it pause along the way.
+
 <Diagram id="conc-thread-states" title={'How a Java thread moves between Thread.State values'} height={254} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `Thread.State` has six values, and every move between them is caused by a specific call or event: `start()`, entering a `synchronized` block, `wait`/`join`/`park` with or without a timeout, or `run()` ending. What people get wrong: BLOCKED only means waiting for a monitor. A thread stuck in `ReentrantLock.lock()` parks through `LockSupport`, so a thread dump shows it as WAITING. A thread woken from `wait()` goes back through BLOCKED until it gets the monitor again.
 
@@ -18,9 +30,16 @@ Thread states, virtual threads, happens-before, ThreadPoolExecutor, work stealin
 
 **Sources:** [Thread.State — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.State.html) · [Object.wait — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html) · [Thread — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html) · [LockSupport — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/LockSupport.html) · [AbstractQueuedSynchronizer — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/AbstractQueuedSynchronizer.html)
 
+</details>
+
 ## How a virtual thread is scheduled, unmounted and pinned on JDK 25
 
+**In plain terms —** virtual threads — cheap, throwaway threads that step off a real OS thread whenever they'd just be waiting, so one machine can juggle millions at once.
+
 <Diagram id="conc-virtual-thread" title={'How a virtual thread is scheduled, unmounted and pinned on JDK 25'} height={626} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 A virtual thread runs by being mounted on a carrier, a platform thread from a FIFO `ForkJoinPool` scheduler. When it blocks on socket I/O or `park()`, its continuation yields: the frames move to the heap, the carrier is freed, and on wake-up it is resubmitted and may resume on a different carrier. What people get wrong: since JDK 24 (JEP 491), `synchronized` and `Object.wait()` no longer pin. What still pins on JDK 25 is blocking under a native frame (native method, foreign function, class loading, a class initializer) or waiting for another thread to initialise a class.
 
@@ -30,9 +49,16 @@ A virtual thread runs by being mounted on a carrier, a platform thread from a FI
 
 **Further reading:** [Nicolai Parlog — Java 24 Stops Pinning Virtual Threads (Almost) (Inside Java Newscast #80)](https://inside.java/newscast/80/) · [Ron Pressler — Continuations Under the Covers (JVMLS 2023)](https://inside.java/2023/08/26/continuations-under-the-covers/)
 
+</details>
+
 ## How happens-before makes a write visible to another thread
 
+**In plain terms —** the rulebook for when one thread is guaranteed to see what another thread wrote — ignore it and a thread can read stale or half-finished data.
+
 <Diagram id="conc-happens-before" title={'How happens-before makes a write visible to another thread'} height={786} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Under the Java Memory Model a read is guaranteed to see a write only if the write happens-before the read. In practice that means program order inside each thread, chained by a synchronizes-with edge: a volatile write to a later read of the same variable, or an unlock to a later lock of the same monitor. What people get wrong: it's not only the flag that matters. Plain writes made before the volatile write become visible through transitivity, and without that edge the reader can spin forever on a cached flag or see a half-built object.
 
@@ -42,9 +68,16 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 
 **Further reading:** [Aleksey Shipilёv — Java Memory Model Pragmatics](https://shipilev.net/blog/2014/jmm-pragmatics/) · [Aleksey Shipilёv — Close Encounters of The Java Memory Model Kind](https://shipilev.net/blog/2016/close-encounters-of-jmm-kind/) · [Jeremy Manson & Brian Goetz — JSR 133 (Java Memory Model) FAQ](https://www.cs.umd.edu/~pugh/java/memoryModel/jsr-133-faq.html)
 
+</details>
+
 ## How ThreadPoolExecutor.execute decides between a thread, the queue and rejection
 
+**In plain terms —** how a thread pool decides, for each task, whether to run it now, queue it for later, or refuse it.
+
 <Diagram id="conc-tpe-submit" title={'How ThreadPoolExecutor.execute decides between a thread, the queue and rejection'} height={513} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `ThreadPoolExecutor.execute` checks three things in order. Below `corePoolSize` it always starts a new worker. At or above core it offers the task to the work queue. Only when the queue refuses does it add a worker, up to `maximumPoolSize`, and past that the `RejectedExecutionHandler` decides. What people get wrong: with an unbounded `LinkedBlockingQueue` the offer never fails, so the pool never grows beyond `corePoolSize` and `maximumPoolSize` has no effect.
 
@@ -54,9 +87,16 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 
 **Further reading:** [Error Prone — ErroneousThreadPoolConstructorChecker](https://errorprone.info/bugpattern/ErroneousThreadPoolConstructorChecker)
 
+</details>
+
 ## How ForkJoinPool work stealing and join work
 
+**In plain terms —** how idle workers 'steal' waiting tasks from busy ones, so no CPU core sits idle while there is work to do.
+
 <Diagram id="conc-forkjoin-steal" title={'How ForkJoinPool work stealing and join work'} height={782} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the owner pops from the top (LIFO), while idle workers steal from the base (FIFO), so they take the oldest tasks. What people get wrong: `join()` is not a plain blocking wait. The joiner first runs the task itself if it is still local. If it was stolen, the joiner helps the thief by stealing back related subtasks. Only as a last resort does it compensate with a spare worker and block, and blocking I/O inside tasks gets no compensation unless it goes through `ManagedBlocker`.
 
@@ -66,9 +106,16 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 
 **Further reading:** [Doug Lea — A Java Fork/Join Framework](https://gee.cs.oswego.edu/dl/papers/fj.pdf) · [Heinz Kabutz — ManagedBlocker (Java Specialists' Newsletter #223)](https://www.javaspecialists.eu/archive/Issue223-ManagedBlocker.html)
 
+</details>
+
 ## How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer
 
+**In plain terms —** what happens when several threads want the same lock: one gets it, the rest line up and wait their turn.
+
 <Diagram id="conc-aqs-acquire" title={'How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer'} height={446} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `ReentrantLock` keeps its hold count in the AQS `state` field. `lock()` tries a CAS from 0 to 1. If the owner calls it again, it just increments the count. Anyone else is appended to a CLH-variant wait queue with `casTail` and parks. On `unlock()`, only the release that drops `state` to 0 unparks the first waiter, which then retries. What people get wrong: the default nonfair lock lets a newly arriving thread barge past the woken waiter, which simply parks again. Fair mode prevents that with `hasQueuedPredecessors()` at the cost of throughput, and untimed `tryLock()` barges even on a fair lock.
 
@@ -77,3 +124,5 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 **Sources:** [ReentrantLock — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html) · [AbstractQueuedSynchronizer — JDK 25 API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/AbstractQueuedSynchronizer.html) · [ReentrantLock.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/locks/ReentrantLock.java) · [AbstractQueuedSynchronizer.java at jdk-25+36](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java)
 
 **Further reading:** [Doug Lea — The java.util.concurrent Synchronizer Framework](https://gee.cs.oswego.edu/dl/papers/aqs.pdf)
+
+</details>

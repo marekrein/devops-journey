@@ -1,0 +1,61 @@
+---
+title: Java runbooks
+description: Hands-on, plain-spoken tours of how the JVM, the Java language and Spring really work — each one run end to end on JDK 25, with interactive diagrams.
+draft: false
+sidebar: { order: 0, label: Overview }
+---
+import { Card, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+
+Every app in the Homelab and AWS tracks eventually runs as a **Java program**. This track is about what happens inside that program — the engine under the services, explained one question at a time.
+
+<Aside type="tip" title="Not a Java developer? You're still welcome">
+Each page opens with a plain-English summary and a one-line **"In plain terms"** analogy for every diagram, so you can get the gist in a minute. The precise, spec-backed detail sits underneath for engineers who want it — read only as deep as you like.
+</Aside>
+
+## What is this, really?
+
+When you run a Java program, you don't run it directly on the computer. It runs on the **JVM** (Java Virtual Machine) — a kind of engine that:
+
+- **loads** your code, piece by piece, only when it's first needed;
+- **finds memory** for every object your program creates;
+- **cleans up** automatically once you stop using them (*garbage collection*);
+- and even **rewrites your busiest code into faster machine code** while the program is running, so it speeds up over time.
+
+On top of that sit the **Java language** itself (maps, streams, lambdas) and **Spring** — the framework most Java backends are built with. These runbooks and diagrams take one honest question at a time — *"what actually happens when…?"* — and answer it with a picture, a plain-language summary, and a link to the official spec.
+
+## Two kinds of page
+
+<CardGrid>
+  <Card title="Runbooks" icon="rocket">
+    Step-by-step: you build a tiny program and run it on your own machine to *watch* the behaviour happen. Nothing to pay for, nothing to clean up — just a JDK and a terminal.
+  </Card>
+  <Card title="Diagrams" icon="open-book">
+    Interactive flow diagrams of the machinery, each with a plain-English summary, a short explanation, and its sources. Click a node to follow its connections, or open it full screen. On a phone you get a still image.
+  </Card>
+</CardGrid>
+
+<Aside title="Every claim is backed by the spec">
+No hand-waving. Each diagram and step links the Java Language Specification (JLS), the JVM Specification (JVMS), the JDK documentation, or the relevant JEP under **Sources** — so you can check any statement at its origin.
+</Aside>
+
+## Start here — the runbook
+
+<LinkCard
+  title="J01 — From java -cp to main"
+  description="What does java -cp 'app.jar:lib/*' com.acme.Main actually do, step by step — and what's inside a class file? Build it, run it, watch each class load."
+  href="/runbooks/java/j01-class-path-and-class-loading/"
+/>
+
+## The diagrams
+
+Thirty interactive diagrams of how the machinery works, grouped into five pages:
+
+<CardGrid>
+  <LinkCard title="JVM runtime" description="Memory areas, class initialisation, object allocation, the G1 and ZGC garbage collectors, and how the JIT speeds code up." href="/runbooks/java/diagrams-jvm/" />
+  <LinkCard title="Concurrency" description="Thread states, virtual threads, the happens-before rule, thread pools, work stealing, and locks." href="/runbooks/java/diagrams-concurrency/" />
+  <LinkCard title="Language & collections" description="HashMap and ConcurrentHashMap, stream pipelines, try-with-resources, lambdas, and dynamic proxies." href="/runbooks/java/diagrams-language/" />
+  <LinkCard title="Spring" description="Bean lifecycle, Boot startup, the MVC request path, the Security filter chain, @Transactional, and Spring Data." href="/runbooks/java/diagrams-spring/" />
+  <LinkCard title="Persistence" description="JPA entity states, Hibernate flushing, lazy loading, optimistic locking, PostgreSQL MVCC, and the HikariCP connection pool." href="/runbooks/java/diagrams-persistence/" />
+</CardGrid>
+
+More runbooks follow as I finish them: the object model, generics, collections, streams, garbage collection and the JIT, then Spring and Hibernate internals end to end.

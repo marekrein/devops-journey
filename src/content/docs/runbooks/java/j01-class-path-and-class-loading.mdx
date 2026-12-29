@@ -18,6 +18,10 @@ import Diagram from '../../../../components/Diagram.astro';
 
 You'll build a two-JAR program and run it with a wildcard class path. On the way you'll see that the shell, the launcher and the JVM each do part of the job. You'll also see that the JVM loads a class only when the code first needs it, and you'll read the class file `javac` wrote. Afterwards you can explain a `NoClassDefFoundError` in production from first principles instead of guessing.
 
+<Aside type="tip" title="In plain terms">
+When you type `java …` to start a program, three different helpers each do part of the work before your code runs: your **shell** (the terminal), the **`java` launcher**, and the **JVM** itself. This runbook follows one command through all three, and shows that Java loads each class only at the moment it's first needed — not all at once up front. That single fact explains a whole family of real production errors.
+</Aside>
+
 <Progress />
 
 ## What you'll build
@@ -30,6 +34,8 @@ You'll build a two-JAR program and run it with a wildcard class path. On the way
     - greeter.jar
   - app.jar
 </FileTree>
+
+**In plain terms —** follow one `java` command from the moment you press Enter to the moment your `main` runs: who does what (shell, launcher, JVM), and exactly when each class is loaded.
 
 <Diagram id="j01-launch" title="What java -cp 'app.jar:lib/*' com.acme.Main does" height={860} />
 

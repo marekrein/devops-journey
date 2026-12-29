@@ -5,12 +5,24 @@ draft: false
 sidebar: { order: 10, label: "Diagrams — JVM runtime" }
 ---
 import Diagram from '../../../../components/Diagram.astro';
+import { Aside } from '@astrojs/starlight/components';
 
-Memory areas, class initialisation, allocation, G1 and ZGC cycles, and tiered JIT compilation. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+The **JVM** is the engine that runs every Java program. It loads your code, finds memory for each object you create, cleans up what you stop using, and quietly rewrites your hottest code into fast machine code while the program runs. These six diagrams open the hood on each of those jobs.
+
+<Aside type="tip" title="New to this? Read this first">
+You don't need to know the JVM to get the gist. Each section starts with a one-line **In plain terms** summary. Below it is the interactive diagram and the precise, spec-backed detail for engineers who want it — skip that part if you just want the idea. Click any node in a diagram to follow its connections, or open it full screen.
+</Aside>
+
+Each diagram is interactive, and every fact on it links the Java spec or JDK source under **Sources**.
 
 ## How the JVM lays out its run-time memory
 
+**In plain terms —** where the JVM keeps things while your program runs — some shelves are private to each worker thread, some are shared by all of them.
+
 <Diagram id="jvm-memory-areas" title={'How the JVM lays out its run-time memory'} height={607} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 The JVM specification defines six run-time data areas. Three belong to each thread: the pc register, the JVM stack of frames, and the native method stack. Three are shared and created at start-up: the heap, the method area, and a run-time constant pool per class. HotSpot adds two native-memory areas outside the heap: Metaspace for class metadata and the code cache for JIT-compiled code. A common mistake is to think static fields live in Metaspace. Since JDK 8, class statics and interned Strings live in the Java heap; only class metadata moved to native memory.
 
@@ -20,9 +32,16 @@ The JVM specification defines six run-time data areas. Three belong to each thre
 
 **Further reading:** [Thomas Stüfe — What is Metaspace?](https://stuefe.de/posts/metaspace/what-is-metaspace/) · [Aleksey Shipilёv — JVM Anatomy Quark #12: Native Memory Tracking](https://shipilev.net/jvm/anatomy-quarks/12-native-memory-tracking/) · [Aleksey Shipilёv — JVM Anatomy Quark #10: String.intern()](https://shipilev.net/jvm/anatomy-quarks/10-string-intern/)
 
+</details>
+
 ## How the JVM initializes a class
 
+**In plain terms —** the one-time setup the JVM runs the first time your code uses a class — and why it happens exactly once, even when many threads arrive together.
+
 <Diagram id="jvm-class-init" title={'How the JVM initializes a class'} height={624} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 A class is initialized right before its first active use: `new`, a static method call, or a read or write of a static field that isn't a constant variable. Each class has its own initialization lock, and only one thread runs `<clinit>`; other threads wait. Two things catch people out. A recursive request from the thread that is already initializing returns at once, so code inside the cycle can see static fields still at their default values. And a failed initialization is permanent: the first attempt throws the original exception (or `ExceptionInInitializerError`), and every later use throws `NoClassDefFoundError`.
 
@@ -32,9 +51,16 @@ A class is initialized right before its first active use: `new`, a static method
 
 **Further reading:** [Christian Wimmer — Everything You Never Wanted to Know about Java Class Initialization (JVMLS 2023)](https://inside.java/2023/09/04/java-class-initialization/) · [Error Prone — ClassInitializationDeadlock](https://errorprone.info/bugpattern/ClassInitializationDeadlock)
 
+</details>
+
 ## How HotSpot allocates a new object
 
+**In plain terms —** what `new` actually does: usually just grab the next free spot on a scratchpad the thread owns — which is why creating objects in Java is cheap.
+
 <Diagram id="jvm-allocation" title={'How HotSpot allocates a new object'} height={647} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Almost every `new` is a pointer bump in the thread's own TLAB (thread-local allocation buffer), a chunk of eden, so threads don't need to synchronize. When the TLAB is full, HotSpot either retires it and takes a new one, or, if a lot of space is left, keeps it and puts just this object in shared eden. With G1, the default collector, an object of at least half a region is humongous: it skips eden and goes straight into contiguous old regions. That is why large arrays can trigger marking or a Full GC long before the heap looks full.
 
@@ -44,9 +70,16 @@ Almost every `new` is a pointer bump in the thread's own TLAB (thread-local allo
 
 **Further reading:** [Aleksey Shipilёv — JVM Anatomy Quark #4: TLAB Allocation](https://shipilev.net/jvm/anatomy-quarks/4-tlab-allocation/) · [Thomas Schatzl — Heap Regions X-Large](https://tschatzl.github.io/2021/11/15/heap-regions-x-large.html)
 
+</details>
+
 ## How G1's collection cycle works
 
+**In plain terms —** how the default garbage collector tidies away objects you no longer use, in small bursts rather than one long freeze.
+
 <Diagram id="jvm-g1-cycle" title={"How G1's collection cycle works"} height={265} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 G1 alternates between two phases. In the young-only phase, normal young GCs gradually fill the old generation. When old-gen occupancy crosses the Initiating Heap Occupancy threshold (IHOP), a Concurrent Start pause kicks off marking, and Remark and Cleanup pauses finish it. Then come Mixed GCs, which also evacuate the old regions with the most garbage. The common misreading is that `-XX:InitiatingHeapOccupancyPercent=45` fixes the trigger. By default it is only the starting value for Adaptive IHOP, which learns how long marking takes. A Full GC means reclamation lost the race.
 
@@ -56,9 +89,16 @@ G1 alternates between two phases. In the young-only phase, normal young GCs grad
 
 **Further reading:** [Thomas Schatzl — Concurrent Marking in G1](https://tschatzl.github.io/2022/08/04/concurrent-marking.html) · [Thomas Schatzl — What is... a Concurrent Undo Cycle](https://tschatzl.github.io/2023/09/28/concurrent-undo.html)
 
+</details>
+
 ## How generational ZGC collects
 
+**In plain terms —** a newer collector that does nearly all its tidying while your program keeps running, so pauses stay tiny even with a huge heap.
+
 <Diagram id="jvm-zgc-cycle" title={'How generational ZGC collects'} height={430} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 ZGC does marking and relocation concurrently and stops application threads only for short pauses, whose length doesn't depend on heap size. Generational ZGC became ZGC's default mode in JDK 23, and since JDK 24 it is the only mode. A minor collection covers the young generation only. A major collection starts both marks in one pause, then collects the young generation, which feeds old-gen roots to the old collection. Object moves are fixed lazily: load barriers strip the color bits and repair stale pointers when the application reads them, and store barriers do the marking and track old-to-young pointers. The common mistake is thinking low pauses mean no tuning. ZGC needs `-Xmx` headroom, or threads hit an Allocation Stall.
 
@@ -68,9 +108,16 @@ ZGC does marking and relocation concurrently and stops application threads only 
 
 **Further reading:** [Erik Österlund — Generational ZGC and Beyond (JVMLS 2023)](https://inside.java/2023/08/31/generational-zgc-and-beyond/)
 
+</details>
+
 ## How tiered compilation moves a method between tiers
 
+**In plain terms —** the JVM starts by running your code slowly, watches which parts run most, and rewrites those into fast machine code — so a Java program speeds up the longer it runs.
+
 <Diagram id="jvm-jit-tiers" title={'How tiered compilation moves a method between tiers'} height={244} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 HotSpot starts every method in the interpreter (tier 0). Hot methods are compiled by C1 with full profiling (tier 3), and once the profile is mature, by C2 (tier 4). Trivial methods stop at C1 tier 1, and while the C2 queue is long, methods wait in tier 2. A hot loop inside a single long call gets an OSR compile that enters compiled code at a backward branch. The part people miss is that C2 code is speculative: when an assumption breaks, such as a branch that was never taken, an unexpected class, or a class hierarchy change, the code is deoptimized back to the interpreter, re-profiled, and usually recompiled.
 
@@ -79,3 +126,5 @@ HotSpot starts every method in the interpreter (tier 0). Hot methods are compile
 **Sources:** [compilationPolicy.hpp — tier levels and threshold predicates (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compilationPolicy.hpp) · [compiler_globals.hpp — Tier3/Tier4 threshold defaults (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/compiler/compiler_globals.hpp) · [deoptimization.hpp — deopt reasons and actions (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/runtime/deoptimization.hpp) · [dependencies.hpp (jdk-25+36)](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/hotspot/share/code/dependencies.hpp) · [HotSpot Glossary — deoptimization, OSR, uncommon trap](https://openjdk.org/groups/hotspot/docs/HotSpotGlossary.html) · [The java command (JDK 25): -XX:TieredStopAtLevel, -XX:-TieredCompilation](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
 
 **Further reading:** [Cesar Soares — How Tiered Compilation works in OpenJDK](https://devblogs.microsoft.com/java/how-tiered-compilation-works-in-openjdk/) · [Aleksey Shipilёv — JVM Anatomy Quark #29: Uncommon Traps](https://shipilev.net/jvm/anatomy-quarks/29-uncommon-traps/)
+
+</details>

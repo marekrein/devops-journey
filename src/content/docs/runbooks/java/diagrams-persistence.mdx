@@ -5,12 +5,24 @@ draft: false
 sidebar: { order: 14, label: "Diagrams — Persistence" }
 ---
 import Diagram from '../../../../components/Diagram.astro';
+import { Aside } from '@astrojs/starlight/components';
 
-Entity states, flush and dirty checking, lazy loading, optimistic locking, PostgreSQL MVCC and the HikariCP pool. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+**Persistence** is how Java objects get saved to and loaded from a database. JPA and Hibernate hide a lot of machinery to make it feel effortless; these diagrams show that machinery, right down to how PostgreSQL itself juggles concurrent changes.
+
+<Aside type="tip" title="New to this? Read this first">
+Each section starts with a one-line **In plain terms** summary, then the interactive diagram and the exact, spec-backed detail. Read only as far as you need. Click any node to follow its connections, or open the diagram full screen.
+</Aside>
+
+Every fact on each diagram links the Jakarta Persistence spec, Hibernate, or PostgreSQL docs under **Sources**.
 
 ## JPA entity states: new, managed, detached, removed
 
+**In plain terms —** an object JPA looks after is in one of four states; only a 'managed' one has its changes saved for you automatically.
+
 <Diagram id="data-entity-states" title={'JPA entity states: new, managed, detached, removed'} height={412} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Jakarta Persistence 3.2 gives every entity instance one of four states: new, managed, detached or removed. Only managed instances are tracked: their changes are written at flush with no save() call, and nothing you do to a detached instance reaches the database. The usual mistake is `em.merge(order)` without using the return value: merge copies the state onto a managed instance and returns that one, and the object you passed in stays detached.
 
@@ -20,9 +32,16 @@ Jakarta Persistence 3.2 gives every entity instance one of four states: new, man
 
 **Further reading:** [Vlad Mihalcea — A beginner's guide to entity state transitions with JPA and Hibernate](https://vladmihalcea.com/a-beginners-guide-to-jpa-hibernate-entity-state-transitions/) · [Vlad Mihalcea — How do persist and merge work in JPA](https://vladmihalcea.com/jpa-persist-and-merge/)
 
+</details>
+
 ## How Hibernate flushes: dirty checking and the ActionQueue
 
+**In plain terms —** Hibernate doesn't save the moment you change a field — it remembers the original, then later compares and writes only what actually changed.
+
 <Diagram id="data-flush-dirty-checking" title={'How Hibernate flushes: dirty checking and the ActionQueue'} height={733} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Hibernate does not write when you call a setter or `persist()`. It keeps a snapshot of each loaded entity, and at flush it compares current state with that snapshot and queues INSERT, UPDATE and DELETE actions. In the default AUTO mode a flush runs before commit and before any query whose results the pending changes could affect. The SQL then runs in the ActionQueue's fixed order, not in the order you made the calls, and JDBC batching is off until you set `hibernate.jdbc.batch_size`.
 
@@ -32,9 +51,16 @@ Hibernate does not write when you call a setter or `persist()`. It keeps a snaps
 
 **Further reading:** [Vlad Mihalcea — A beginner's guide to Hibernate flush operation order](https://vladmihalcea.com/hibernate-facts-knowing-flush-operations-order-matters/) · [Vlad Mihalcea — How does AUTO flush strategy work in JPA and Hibernate](https://vladmihalcea.com/how-does-the-auto-flush-work-in-jpa-and-hibernate/) · [Vlad Mihalcea — The anatomy of Hibernate dirty checking mechanism](https://vladmihalcea.com/the-anatomy-of-hibernate-dirty-checking/)
 
+</details>
+
 ## Lazy associations: proxies, N+1 and LazyInitializationException
 
+**In plain terms —** related data is fetched only when you first touch it — convenient, but the cause of the infamous 'N+1 queries' and the LazyInitializationException.
+
 <Diagram id="data-lazy-loading" title={'Lazy associations: proxies, N+1 and LazyInitializationException'} height={710} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 A lazy association is a proxy or an unfetched collection wrapper. Its first use runs a SELECT, but only while the persistence context is open. Iterating over N parents and touching each lazy collection costs 1 + N queries, and touching one after the session has closed throws `LazyInitializationException`. The fix is not to make the mapping EAGER (`@ManyToOne` already is by default). Keep associations lazy and fetch what each use case needs in the query, with `join fetch` or an EntityGraph.
 
@@ -44,9 +70,16 @@ A lazy association is a proxy or an unfetched collection wrapper. Its first use 
 
 **Further reading:** [Vlad Mihalcea — N+1 query problem with JPA and Hibernate](https://vladmihalcea.com/n-plus-1-query-problem/) · [Vlad Mihalcea — The best way to handle the LazyInitializationException](https://vladmihalcea.com/the-best-way-to-handle-the-lazyinitializationexception/)
 
+</details>
+
 ## @Version optimistic locking with two concurrent transactions
 
+**In plain terms —** letting two people edit the same row without locking it — the second to save is told 'someone changed this first, try again' instead of silently overwriting.
+
 <Diagram id="data-optimistic-locking" title={'@Version optimistic locking with two concurrent transactions'} height={645} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and bumps the version, then checks the row count. An update count of 0 means someone else committed first: you get `OptimisticLockException` and the transaction is marked for rollback. On PostgreSQL the second UPDATE does not fail straight away. It waits for the first transaction's row lock, then re-checks its WHERE clause against the new row version. Because the UPDATE runs at flush, the exception usually appears at commit, outside your method, unless you call `flush()`.
 
@@ -56,9 +89,16 @@ With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and 
 
 **Further reading:** [Vlad Mihalcea — Optimistic locking with JPA and Hibernate](https://vladmihalcea.com/optimistic-locking-version-property-jpa-hibernate/) · [Vlad Mihalcea — A beginner's guide to database locking and the lost update phenomena](https://vladmihalcea.com/a-beginners-guide-to-database-locking-and-the-lost-update-phenomena/)
 
+</details>
+
 ## PostgreSQL 18 MVCC: row versions and snapshots
 
+**In plain terms —** how PostgreSQL lets readers and writers work at the same time by keeping several versions of each row, so a reader never blocks a writer.
+
 <Diagram id="data-pg-mvcc" title={'PostgreSQL 18 MVCC: row versions and snapshots'} height={678} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 PostgreSQL never updates a row in place. Every UPDATE writes a new row version tagged with the inserting transaction id (`xmin`), and each statement reads through a snapshot of which versions are visible to it. Under READ COMMITTED, the default, every statement takes a new snapshot, so two identical SELECTs in one transaction can return different data. Under REPEATABLE READ the snapshot is fixed at the first statement, and updating a row that someone else changed since then fails with SQLSTATE 40001, so the whole transaction must be retried. Old versions stay on disk until VACUUM removes them.
 
@@ -68,9 +108,16 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 
 **Further reading:** [Bruce Momjian — MVCC Unmasked](https://momjian.us/main/writings/pgsql/mvcc.pdf) · [Vlad Mihalcea — How does MVCC (Multi-Version Concurrency Control) work](https://vladmihalcea.com/how-does-mvcc-multi-version-concurrency-control-work/)
 
+</details>
+
 ## HikariCP getConnection(): borrow, wait, return, retire
 
+**In plain terms —** opening a database connection is slow, so a pool keeps a few ready and lends them out — here is how one is borrowed, waited for, and returned.
+
 <Diagram id="data-hikari-borrow" title={'HikariCP getConnection(): borrow, wait, return, retire'} height={850} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `getConnection()` borrows an idle entry from HikariCP's ConcurrentBag. It checks the thread's own recently returned connections first, then the shared list, and validates the connection only if it has been unused for more than 500 ms. If nothing is idle, the pool opens new connections up to `maximumPoolSize` and the caller waits up to `connectionTimeout` (30 s by default), after which it gets `SQLTransientConnectionException`. `close()` does not close anything: it rolls back uncommitted work and returns the connection to the bag. `maxLifetime` retires connections only while they are idle.
 
@@ -79,3 +126,5 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 **Sources:** [HikariCP 7.1.0 README, Configuration](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/README.md) · [HikariCP 7.1.0, HikariPool.getConnection](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L152) · [HikariCP 7.1.0, HikariPool.createPoolEntry and MaxLifetimeTask](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L485) · [HikariCP 7.1.0, ConcurrentBag.borrow and requite](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/util/ConcurrentBag.java#L161) · [HikariCP 7.1.0, ProxyConnection.close](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/src/main/java/com/zaxxer/hikari/pool/ProxyConnection.java#L240) · [HikariCP wiki, About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
 
 **Further reading:** [Brett Wooldridge — HikariCP: Down the Rabbit Hole](https://github.com/brettwooldridge/HikariCP/wiki/Down-the-Rabbit-Hole) · [Brett Wooldridge — HikariCP: About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
+
+</details>

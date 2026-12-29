@@ -5,12 +5,24 @@ draft: false
 sidebar: { order: 12, label: "Diagrams — Language and collections" }
 ---
 import Diagram from '../../../../components/Diagram.astro';
+import { Aside } from '@astrojs/starlight/components';
 
-HashMap and ConcurrentHashMap internals, stream pipelines, try-with-resources, lambdas and dynamic proxies. Each diagram is interactive: click a node to follow its connections, or open it full screen. Every fact on it is backed by the sources listed under it.
+This is the **everyday Java you write** — maps, streams, try-with-resources, lambdas — and the surprising machinery underneath. Most developers use these daily but rarely see inside them; these diagrams do.
+
+<Aside type="tip" title="New to this? Read this first">
+Each section starts with a one-line **In plain terms** summary, then the interactive diagram and the exact, spec-backed detail. Read only as deep as you like. Click any node to follow its connections, or open the diagram full screen.
+</Aside>
+
+Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 ## How HashMap.put works
 
+**In plain terms —** how a HashMap files a key-and-value so it can find it again instantly — and what it does when two keys land in the same slot.
+
 <Diagram id="coll-hashmap-put" title={'How HashMap.put works'} height={480} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `HashMap.put` spreads the key's `hashCode()` (`h ^ (h >>> 16)`), masks it to a bin with `(n - 1) & hash`, then either fills an empty bin, replaces the value of an equal key, or appends to the bin's list or red-black tree. The table is allocated lazily on the first put and doubled once `size` exceeds `capacity × 0.75`. What people get wrong: a bin becomes a tree only when the 9th node goes into it (the bin already had `TREEIFY_THRESHOLD = 8`) *and* the table has at least 64 slots; below that, `treeifyBin` just resizes.
 
@@ -18,9 +30,16 @@ HashMap and ConcurrentHashMap internals, stream pipelines, try-with-resources, l
 
 **Sources:** [OpenJDK HashMap.java at jdk-25+36 — hash(), putVal(), resize(), treeifyBin(), constants](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/HashMap.java) · [HashMap (Java SE 25 API) — load factor .75, not synchronized](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashMap.html) · [Map (Java SE 25 API) — mutable keys](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html)
 
+</details>
+
 ## How ConcurrentHashMap.put works
 
+**In plain terms —** the thread-safe HashMap: many threads write at once by locking only the one slot they touch, never the whole map.
+
 <Diagram id="coll-chm-put" title={'How ConcurrentHashMap.put works'} height={483} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `ConcurrentHashMap.putVal` never locks the whole map. An empty bin is claimed with a single CAS (`casTabAt`); a bin whose head is a `ForwardingNode` (`hash == MOVED`) means a resize is running, so the writer joins it via `helpTransfer`; any other occupied bin is locked by `synchronized` on its head node only. What people get wrong: there is no segment locking any more and no global lock on resize — every thread that hits a moved bin helps copy bins into the new table, and the size counter is striped (`CounterCell`s) rather than a single contended field.
 
@@ -28,9 +47,16 @@ HashMap and ConcurrentHashMap internals, stream pipelines, try-with-resources, l
 
 **Sources:** [OpenJDK ConcurrentHashMap.java at jdk-25+36 — putVal(), spread(), initTable(), addCount(), treeifyBin()](https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ConcurrentHashMap.java) · [ConcurrentHashMap (Java SE 25 API) — no null keys or values, lock-free retrieval, transient size()](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html)
 
+</details>
+
 ## How a stream pipeline runs
 
+**In plain terms —** a stream pushes items through the whole pipeline one at a time (not step-by-whole-list) — and does nothing at all until you ask for a result.
+
 <Diagram id="lang-stream-pipeline" title={'How a stream pipeline runs'} height={948} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `filter`, `map` and friends only link pipeline stages; nothing is read until the terminal operation. The terminal op then wraps one `Sink` per stage, last stage first, and the source pushes elements through that chain one at a time: an element passes `filter`, is mapped, and lands in the collector before the next element is even read. What people get wrong: it is not "filter the whole list, then map the whole list". The exception is a stateful op like `sorted()`, which buffers everything and only releases elements in `end()`.
 
@@ -40,9 +66,16 @@ HashMap and ConcurrentHashMap internals, stream pipelines, try-with-resources, l
 
 **Further reading:** [Brian Goetz — Java Streams, Part 3: Streams under the hood](https://developer.ibm.com/articles/j-java-streams-3-brian-goetz/)
 
+</details>
+
 ## How try-with-resources closes resources
 
+**In plain terms —** the safety net that always closes files and connections for you, in the right order, even when the code fails partway.
+
 <Diagram id="lang-try-with-resources" title={'How try-with-resources closes resources'} height={776} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 Resources in a `try (…)` header are initialised left to right and closed right to left, and the closing happens inside the statement, before any `catch` or `finally` you wrote runs. If the body threw, an exception from `close()` does not replace it: it is attached with `Throwable.addSuppressed` and the original propagates. What people get wrong: they expect their `catch` block to run while the resource is still open, or assume a failing `close()` hides the real error. JLS §14.20.3 defines all of this as a translation to nested `try`/`finally`.
 
@@ -52,9 +85,16 @@ Resources in a `try (…)` header are initialised left to right and closed right
 
 **Further reading:** [Dev.java — Catching and Handling Exceptions (try-with-resources and suppressed exceptions)](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#try-with-resources)
 
+</details>
+
 ## How a lambda runs (invokedynamic and LambdaMetafactory)
 
+**In plain terms —** what a lambda like `x -> x + 1` really becomes — not a fresh object every time, but a hidden method the JVM wires up once and reuses.
+
 <Diagram id="lang-indy-lambda" title={'How a lambda runs (invokedynamic and LambdaMetafactory)'} height={783} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 javac does not compile a lambda into an inner class. It moves the body into a private synthetic method (`lambda$main$0`, static unless the body uses `this`) and leaves an `invokedynamic` instruction whose bootstrap method is `LambdaMetafactory.metafactory`. The first time that instruction executes, the bootstrap spins a hidden class implementing the functional interface and returns a `CallSite` that stays bound to the instruction; later executions skip the bootstrap and just invoke the call site's target. What people get wrong: they assume every evaluation allocates a new object, or that two evaluations give the same one. The spec leaves identity unspecified. In JDK 25 a non-capturing lambda returns one cached instance, while a capturing one makes a new instance holding the captured values.
 
@@ -64,9 +104,16 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 
 **Further reading:** [Brian Goetz — Translation of Lambda Expressions](https://cr.openjdk.org/~briangoetz/lambda/lambda-translation.html)
 
+</details>
+
 ## How a JDK dynamic proxy works
 
+**In plain terms —** a stand-in object that intercepts every method call and routes it to one handler — the trick behind Spring's `@Transactional` and mocking libraries.
+
 <Diagram id="lang-dynamic-proxy" title={'How a JDK dynamic proxy works'} height={760} />
+
+<details class="dj-detail">
+<summary>For engineers — the precise version</summary>
 
 `Proxy.newProxyInstance` generates a class at run time that implements the interfaces you pass. Every call on the proxy, including `equals`, `hashCode` and `toString`, is sent to one method, `InvocationHandler.invoke(proxy, Method, args)`, which usually forwards to the real object with `method.invoke(target, args)`. What people get wrong: a JDK proxy can only implement interfaces, so it is not an instance of the target class. A `this.other()` call inside the target never goes through the proxy. And a handler that rethrows `InvocationTargetException` without unwrapping it makes callers see `UndeclaredThrowableException`.
 
@@ -75,3 +122,5 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 **Sources:** [Proxy (Java SE 25 API) — dispatch, restrictions, UndeclaredThrowableException](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/Proxy.html) · [InvocationHandler.invoke (Java SE 25 API)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/InvocationHandler.html#invoke(java.lang.Object,java.lang.reflect.Method,java.lang.Object%5B%5D)) · [Method.invoke (Java SE 25 API) — InvocationTargetException](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/reflect/Method.html#invoke(java.lang.Object,java.lang.Object...)) · [Spring Framework 7.1 reference — Proxying Mechanisms](https://docs.spring.io/spring-framework/reference/7.1/core/aop/proxying.html) · [Hibernate ORM 7.4 User Guide — hibernate.bytecode.provider](https://docs.hibernate.org/orm/7.4/userguide/html_single/)
 
 **Further reading:** [Heinz Kabutz — Dynamic Proxies in Java (JUG Switzerland talk)](https://www.youtube.com/watch?v=r43IH5Qhz_Q)
+
+</details>

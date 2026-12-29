@@ -1,0 +1,161 @@
+---
+title: "3530 — Maximum Profit from Valid Topological Order in DAG"
+description: Position multipliers grow, so big scores want to go late, but edges lock nodes behind each other and no greedy survives every DAG. n ≤ 22 says subset DP — dp[mask] over the set of placed nodes, next position = popcount(mask) + 1.
+draft: false
+sidebar: { order: 3530, label: "3530 — Max Profit Topological Order" }
+runbook:
+  track: LeetCode
+  level: Advanced
+  time: "45 min"
+  cost: "$0"
+  verified: "2026-12-29"
+  prerequisites: ["Bitmask as a set: mask | 1<<v, mask >> v & 1, Integer.bitCount", "Topological order: every edge u→v has u first", "DP over subsets, O(2^n · n)"]
+---
+import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../../components/Diagram.astro';
+import AlgoStepper from '../../../../components/AlgoStepper.astro';
+import { pseudo as pseudo3530, frames as frames3530 } from '../../../../components/traces/lc3530';
+
+**Hard**, tags: Array, Dynamic Programming, Bit Manipulation, Graph Theory, Topological Sort, Bitmask. Original: [leetcode.com/problems/maximum-profit-from-valid-topological-order-in-dag](https://leetcode.com/problems/maximum-profit-from-valid-topological-order-in-dag/).
+
+## The challenge
+
+A DAG with `n` nodes, `edges[i] = [u, v]` meaning `u` must be processed before `v`, and a `score` per node. Process the nodes in some valid topological order; the node at 1-based position `p` earns `score · p`. Return the maximum total over all valid orders.
+
+| `n` | `edges` | `score` | Answer | Why |
+|---|---|---|---|---|
+| 2 | `[[0,1]]` | `[2,3]` | 8 | only order `[0,1]`: `2·1 + 3·2` |
+| 3 | `[[0,1],[0,2]]` | `[1,6,3]` | 25 | `[0,2,1]`: `1·1 + 3·2 + 6·3` — keep the 6 for last |
+| 4 | `[[0,1]]` | `[4,1,3,3]` | 27 | `[0,1,2,3]`: `4·1 + 1·2 + 3·3 + 3·4` — greedy gets 25 |
+
+Constraints: `1 <= n == score.length <= 22`; `1 <= score[i] <= 10^5`; up to `n(n-1)/2` edges, no duplicates, no self-loops, guaranteed acyclic. `n <= 22` is the tell: `2^22 ≈ 4.2M` subsets fit in memory, and `2^22 · 22 ≈ 92M` cheap steps fit in time.
+
+## The idea
+
+Multipliers `1, 2, …, n` increase, so you would like the big scores at the end. Without edges that is just sorting ascending. Edges break it: a cheap node can be locked behind an expensive one (`0 → 1` with scores `4, 1`), so the "right" moment to spend a position on node 0 depends on what it unlocks, not on its own score. The third row of the table is exactly that trap — picking the smallest free score every time gives `[2,3,0,1] = 25`, while placing the score-4 node first lets the score-1 node take position 2 instead of 4 and reaches 27.
+
+The subset DP sidesteps the ordering question. Define `dp[mask]` as the best profit after placing **exactly** the nodes in `mask`. Two facts make the state small enough:
+
+- The next node's position is `popcount(mask) + 1`, so position is not part of the state.
+- Node `v` is placeable iff every predecessor is already in `mask`: precompute `pred[v]` as a bitmask and test `(pred[v] & mask) == pred[v]`.
+
+Transition: `dp[mask | 1<<v] = max(…, dp[mask] + score[v] · (popcount(mask) + 1))` for every placeable `v ∉ mask`. Since `mask | 1<<v > mask` numerically, a plain `for mask = 0 … full` loop processes every subset after all of its subsets — no explicit topological order of the state graph needed. Mark unreachable sets with `-1` (any set containing `1` but not `0` here) and skip them. Answer: `dp[full]`.
+
+## How the logic flows
+
+Trace `n = 4`, `edges = [[0,1]]`, `score = [4,1,3,3]`. Of the 16 masks, the four with bit 1 set and bit 0 clear are unreachable. Each reachable mask relaxes its placeable nodes; only the rows on the optimal path are shown.
+
+| `mask` | set | `pos` | placeable | best update |
+|---|---|---|---|---|
+| `0000` | `{}` | 1 | 0, 2, 3 (1 blocked) | `dp[0001] = 4`, `dp[0100] = 3`, `dp[1000] = 3` |
+| `0001` | `{0}` | 2 | 1, 2, 3 | `dp[0011] = 4 + 2 = 6`, `dp[0101] = 10`, `dp[1001] = 10` |
+| `0011` | `{0,1}` | 3 | 2, 3 | `dp[0111] = 6 + 9 = 15`, `dp[1011] = 15` |
+| `0111` | `{0,1,2}` | 4 | 3 | `dp[1111] = 15 + 12 = 27` |
+| `1100` | `{2,3}` | 3 | 0 | `dp[1101] = 9 + 12 = 21` → later `dp[1111] = 21 + 4 = 25`, loses |
+
+<Diagram id="lc3530-trace-hard" title="3530: bitmask DP beats greedy on edge 0→1 with scores 4 1 3 3" static={false} height={420} />
+
+Output: `27`. The greedy lane spends positions 1 and 2 on the two score-3 nodes and is then forced to put score 4 at position 3 and the score-1 node at position 4. The DP lane never asks "which node is cheapest now" — it asks "which set of placed nodes gives the best prefix", and the set `{0,1}` at 6 turns out to be worth more than `{2,3}` at 9 once the remaining positions are filled.
+
+## The solutions
+
+Same state, two fill orders.
+
+### A — bottom-up over masks
+
+Iterate masks in increasing order; each subset is final before any superset reads it. No recursion, one `int[]` of size `2^n`.
+
+```java
+public int maxProfit(int n, int[][] edges, int[] score) {
+    int[] pred = new int[n]; // pred[v] = bitmask of nodes that must be placed before v
+    for (int[] e : edges) pred[e[1]] |= 1 << e[0]; // edge u → v: set bit u in pred[v]
+    int full = (1 << n) - 1; // every node placed
+    int[] dp = new int[1 << n]; // dp[mask] = best profit having placed exactly the nodes in mask
+    Arrays.fill(dp, -1); // -1 = no valid topological prefix forms this set
+    dp[0] = 0;
+    for (int mask = 0; mask < full; mask++) { // increasing order: subsets before supersets
+        if (dp[mask] < 0) continue; // unreachable, nothing to extend
+        int pos = Integer.bitCount(mask) + 1; // next node takes 1-based position |mask| + 1
+        for (int rest = full & ~mask; rest != 0; rest &= rest - 1) { // walk the unplaced nodes bit by bit
+            int v = Integer.numberOfTrailingZeros(rest); // lowest set bit = candidate node
+            if ((pred[v] & mask) != pred[v]) continue; // a predecessor is still missing
+            int next = mask | (1 << v);
+            dp[next] = Math.max(dp[next], dp[mask] + score[v] * pos); // better way of reaching the set `next`?
+        }
+    }
+    return dp[full];
+}
+```
+
+Step the relaxations yourself — ▶ Play, or ◀ / Step ▶ one candidate at a time. The pseudocode line, the current mask, the cell being updated (`hot`) and the note move together, like a debugger:
+
+<AlgoStepper id="step-3530-a" title="Option A — stepped" pseudo={pseudo3530} frames={frames3530} />
+
+### B — top-down with live in-degrees
+
+The hints' shape: recurse on `mask`, memoise per mask, and keep an `indeg[]` array that you decrement when you place a node and restore on backtrack. A node is placeable iff `indeg[v] == 0`, so there is no `pred` mask and no subset test — the degrees are maintained across calls.
+
+```java
+private int n;
+private int[] score, indeg, memo;
+private List<Integer>[] adj;
+
+@SuppressWarnings("unchecked")
+public int maxProfit(int n, int[][] edges, int[] score) {
+    this.n = n;
+    this.score = score;
+    indeg = new int[n];
+    adj = new List[n];
+    Arrays.setAll(adj, i -> new ArrayList<>());
+    for (int[] e : edges) { adj[e[0]].add(e[1]); indeg[e[1]]++; } // successors + how many predecessors are still unplaced
+    memo = new int[1 << n];
+    Arrays.fill(memo, -1);
+    return dfs(0, 1);
+}
+
+private int dfs(int mask, int pos) { // pos == bitCount(mask) + 1, so memo on mask alone is sound
+    if (mask == (1 << n) - 1) return 0; // everything placed
+    if (memo[mask] >= 0) return memo[mask];
+    int best = 0;
+    for (int v = 0; v < n; v++) {
+        if ((mask >> v & 1) == 1 || indeg[v] != 0) continue; // already placed, or a predecessor is still unplaced
+        for (int w : adj[v]) indeg[w]--; // place v: release its successors
+        best = Math.max(best, score[v] * pos + dfs(mask | 1 << v, pos + 1));
+        for (int w : adj[v]) indeg[w]++; // undo before trying the next candidate
+    }
+    return memo[mask] = best;
+}
+```
+
+Same `2^n` states and the same values as Option A; only the fill order differs (depth-first from the empty set instead of numeric). The recursion depth is at most `n = 22`.
+
+## Traps
+
+- **Position in the state.** `dp[mask][pos]` multiplies the table by `n` for nothing — `pos` is `bitCount(mask) + 1` by definition.
+- **Greedy by score.** Smallest-first and largest-last both fail on small DAGs (see the 4-node trace); the problem is NP-hard in general, which is why `n ≤ 22`.
+- **Reading unfinished states.** Iterating masks in any order other than increasing (or iterating over `v` on the outside) can read a `dp[mask]` that is not final yet.
+- **Skipping unreachable sets.** Without the `-1` sentinel you would extend `dp[mask] = 0` for sets no topological prefix produces, inflating later values.
+- **Forgetting the undo in B.** `indeg[w]--` without the matching `++` corrupts the degrees for the sibling branches.
+- **Overflow.** `22 · 22 · 10^5 ≈ 4.8 · 10^7` fits an `int` comfortably; no `long` needed.
+
+## Verify
+
+Run the two statement examples (8 and 25) and the 4-node greedy trap (27). Edges: `n = 1` returns `score[0]`; a 22-node chain forces one order, so all-ones scores give `22 · 23 / 2 = 253`; 22 free nodes with equal scores `10^5` tie at `25 300 000` and must still finish in well under a second.
+
+<Aside type="tip" title="Which one to submit">
+A is the one to remember: a flat loop, no recursion, and the increasing-mask trick replaces any explicit ordering of states. B is what the official hints describe and shows why memoising on `mask` alone is legal.
+</Aside>
+
+## Done when
+
+- [ ] You can explain why `dp[mask]` needs no position dimension.
+- [ ] You can say why iterating masks in increasing order is a valid evaluation order.
+- [ ] You can show a DAG where smallest-available-score-first is not optimal.
+- [ ] You can state what `-1` guards against in the table.
+
+## Sources
+
+- [LeetCode 3530 — Maximum Profit from Valid Topological Order in DAG](https://leetcode.com/problems/maximum-profit-from-valid-topological-order-in-dag/): statement, examples, constraints, hints
+- [Parallel Courses II (1494)](https://leetcode.com/problems/parallel-courses-ii/): subset DP over a DAG with prerequisite masks
+- [Course Schedule II (210)](https://leetcode.com/problems/course-schedule-ii/): plain topological ordering via in-degrees
+- Diagrams made with [Archify](https://github.com/tt-a1i/archify)

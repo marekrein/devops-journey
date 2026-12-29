@@ -1,0 +1,72 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "LeetCode 3530: bitmask DP beats greedy on edge 0→1 with scores 4 1 3 3",
+    "output": "lc3530-trace-hard.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "Input / answer" },
+        "backend": { "label": "DP: best prefix set dp[mask]" },
+        "security": { "label": "Greedy: smallest free score first" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "dp", "label": "dp[mask] = best profit after placing exactly the nodes in mask" },
+    { "id": "greedy", "label": "greedy trap: always pick the smallest placeable score", "variant": "exception" }
+  ],
+  "mainPath": ["start", "p0", "p1", "p2", "p3", "answer"],
+  "nodes": [
+    { "id": "start", "lane": "dp", "col": 0, "type": "external", "label": "n = 4, edge 0→1", "sublabel": "score 4 1 3 3, dp[0000] = 0" },
+    { "id": "p0", "lane": "dp", "col": 1, "type": "backend", "label": "place 0 at pos 1", "sublabel": "dp[0001] = 4·1 = 4" },
+    { "id": "p1", "lane": "dp", "col": 2, "type": "backend", "label": "place 1 at pos 2", "sublabel": "dp[0011] = 4 + 1·2 = 6", "tag": "pred {0} ⊆ mask" },
+    { "id": "p2", "lane": "dp", "col": 3, "type": "backend", "label": "place 2 at pos 3", "sublabel": "dp[0111] = 6 + 3·3 = 15" },
+    { "id": "p3", "lane": "dp", "col": 4, "type": "backend", "label": "place 3 at pos 4", "sublabel": "dp[1111] = 15 + 3·4 = 27" },
+    { "id": "answer", "lane": "dp", "col": 5, "type": "external", "label": "answer", "sublabel": "dp[1111] = 27" },
+    { "id": "g2", "lane": "greedy", "col": 1, "type": "security", "label": "pick 2 (score 3)", "sublabel": "3·1 = 3" },
+    { "id": "g3", "lane": "greedy", "col": 2, "type": "security", "label": "pick 3 (score 3)", "sublabel": "3 + 3·2 = 9" },
+    { "id": "g0", "lane": "greedy", "col": 3, "type": "security", "label": "pick 0 (score 4)", "sublabel": "9 + 4·3 = 21", "tag": "only node left that is free" },
+    { "id": "g1", "lane": "greedy", "col": 4, "type": "security", "label": "pick 1 (score 1)", "sublabel": "21 + 1·4 = 25" }
+  ],
+  "edges": [
+    { "id": "s-p0", "from": "start", "to": "p0", "label": "pred[0] = ∅" },
+    { "id": "p0-p1", "from": "p0", "to": "p1", "label": "0 placed, 1 unlocked" },
+    { "id": "p1-p2", "from": "p1", "to": "p2" },
+    { "id": "p2-p3", "from": "p2", "to": "p3" },
+    { "id": "p3-ans", "from": "p3", "to": "answer", "variant": "emphasis" },
+    { "id": "s-g2", "from": "start", "to": "g2", "label": "smallest free score", "variant": "dashed", "role": "branch" },
+    { "id": "g2-g3", "from": "g2", "to": "g3", "variant": "dashed" },
+    { "id": "g3-g0", "from": "g3", "to": "g0", "label": "1 still blocked by 0", "variant": "dashed" },
+    { "id": "g0-g1", "from": "g0", "to": "g1", "variant": "dashed" },
+    { "id": "g1-ans", "from": "g1", "to": "answer", "label": "25 < 27", "variant": "security", "role": "error" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Why greedy loses",
+      "items": [
+        "node 1 (score 1) is the cheapest filler, but it is locked behind node 0 (score 4)",
+        "delaying 0 to position 3 pushes the score-1 node to the most expensive slot"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "What the DP tracks",
+      "items": [
+        "dp[mask] depends only on WHICH nodes are placed, not in what order",
+        "next node takes position popcount(mask) + 1; placeable iff pred[v] ⊆ mask"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why increasing mask order is safe",
+      "items": [
+        "mask | 1<<v is numerically larger than mask, so every subset is final before its supersets read it",
+        "2^22 states × 22 candidates ≈ 92M cheap bit ops; answer = dp[1111] = 27"
+      ]
+    }
+  ]
+}

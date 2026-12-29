@@ -2,12 +2,26 @@
 // Interactive Archify diagram from public/diagrams/<id>.html, with a static SVG fallback on narrow screens.
 // Set `static={false}` when only the interactive HTML exists (no baked -light/-dark.svg): the iframe then
 // stays visible at every width instead of showing a broken <img>. Default keeps the SVG-fallback behaviour.
+import fs from 'node:fs';
+import path from 'node:path';
 interface Props { id: string; title: string; height?: number; static?: boolean }
 const { id, title, height = 640, static: hasStatic = true } = Astro.props;
 const base = `/diagrams/${id}`;
+
+// Derive the diagram's native aspect ratio from its baked SVG so the iframe height
+// scales with its width (responsive, never clipped). Fall back to the fixed height
+// prop for diagrams that ship only interactive HTML (static={false}).
+let aspect: string | null = null;
+try {
+  const svg = fs.readFileSync(path.resolve(`public/diagrams/${id}-light.svg`), 'utf8').slice(0, 1000);
+  const w = svg.match(/\bwidth="([0-9.]+)"/)?.[1];
+  const h = svg.match(/\bheight="([0-9.]+)"/)?.[1];
+  if (w && h) aspect = `${w} / ${h}`;
+} catch { /* no baked SVG — use the height prop */ }
+const frameStyle = aspect ? `aspect-ratio:${aspect}` : `height:${height}px`;
 ---
 <figure class:list={["dj-diagram not-content", { "dj-has-static": hasStatic }]} data-diagram={base}>
-  <iframe src={`${base}.html?embed=1`} title={title} loading="lazy" style={`height:${height}px`}></iframe>
+  <iframe src={`${base}.html?embed=1`} title={title} loading="lazy" style={frameStyle}></iframe>
   {hasStatic && (
   <picture class="dj-diagram-static">
     <img class="dj-light" src={`${base}-light.svg`} alt={title} loading="lazy" />
@@ -34,6 +48,8 @@ const base = `/diagrams/${id}`;
 </script>
 <style>
   .dj-diagram { margin: 1.5rem 0; }
+  /* Height comes from aspect-ratio (set inline from the SVG's native dimensions), so the
+     diagram scales with the content column at any width without clipping its bottom. */
   .dj-diagram iframe { display: block; width: 100%; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; background: var(--sl-color-black); }
   .dj-diagram-static { display: none; }
   .dj-diagram-static img { width: 100%; height: auto; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; }

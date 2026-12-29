@@ -7,17 +7,22 @@ sidebar: { order: 13, label: "Diagrams — Spring" }
 import Diagram from '../../../../components/Diagram.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-**Spring** is the framework under most Java backends. It builds your objects for you, wires them together, and wraps them with features like database transactions and security. These diagrams show what it's actually doing behind the annotations.
+**Spring**'s basic job is to build one object for you, wire in what it needs, and wrap it with extras like transactions and security — then do that for every object until your whole app is up and serving requests. This page follows that story — each diagram is one stage, and each builds on the one before:
+
+1. **Bean lifecycle** — how Spring builds a single object (a 'bean'): create it, inject its dependencies, initialise it, wrap it.
+2. **`SpringApplication.run`** — doing that for every bean, in order, to start the whole app.
+3. **Spring MVC request** — with the app up, a request's journey in to your controller and back out.
+4. **Security filter chain** — the checkpoint that request actually clears first: who are you, and may you do this.
+5. **`@Transactional` proxy** — inside your controller, a database transaction wrapped around your method.
+6. **Spring Data repository** — how that work reaches the database through a no-code repository interface.
 
 <Aside type="tip" title="New to this? Read this first">
-Each section opens with a one-line **In plain terms** summary, followed by the interactive diagram and the precise detail with official Spring sources. Go as deep as you want. Click any node to follow its connections, or open the diagram full screen.
+You don't need to know Spring to follow along. Each section opens with a plain-language link from the one before and a one-line **In plain terms** summary. Below that is the interactive diagram and the precise detail with official sources for engineers who want it — skip that part if you just want the idea. Click any node in a diagram to follow its connections, or open it full screen; every fact links the Spring or Jakarta docs under **Sources**.
 </Aside>
-
-Every fact on each diagram links the Spring or Jakarta documentation under **Sources**.
 
 ## How Spring creates and destroys a bean
 
-**In plain terms —** how Spring builds one of your objects (a 'bean') step by step — create, inject its dependencies, initialise, then wrap it with extras — before handing it over.
+Start with the smallest unit of Spring's work: a single object. **In plain terms —** how Spring builds one of your objects (a 'bean') step by step — create, inject its dependencies, initialise, then wrap it with extras — before handing it over.
 
 <Diagram id="spring-bean-lifecycle" title={'How Spring creates and destroys a bean'} height={543} />
 
@@ -47,7 +52,7 @@ A singleton bean is instantiated, injected, handed its Aware callbacks, and then
 
 ## What SpringApplication.run does
 
-**In plain terms —** everything `SpringApplication.run` does between `main` starting and your app being ready to serve its first request.
+Now do that lifecycle for every bean, in the right order, and you've booted the app. **In plain terms —** everything `SpringApplication.run` does between `main` starting and your app being ready to serve its first request.
 
 <Diagram id="spring-boot-startup" title={'What SpringApplication.run does'} height={505} />
 
@@ -77,7 +82,7 @@ So the one idea to take away: **your own beans are defined before auto-configura
 
 ## How Spring MVC handles a request
 
-**In plain terms —** the journey of one web request through Spring — from the servlet, to your controller method, and back out as a response.
+With every bean built and the server listening, the requests start arriving — follow one in. **In plain terms —** the journey of one web request through Spring — from the servlet, to your controller method, and back out as a response.
 
 <Diagram id="spring-mvc-request" title={'How Spring MVC handles a request'} height={848} />
 
@@ -107,7 +112,7 @@ After the servlet filters, `DispatcherServlet` asks a HandlerMapping for the han
 
 ## How Spring Security filters a request
 
-**In plain terms —** the checkpoint every request passes through — who are you (authentication) and may you do this (authorisation) — and why you get a 401 versus a 403.
+Step back to the gate every request clears before it ever reaches that controller. **In plain terms —** the checkpoint every request passes through — who are you (authentication) and may you do this (authorisation) — and why you get a 401 versus a 403.
 
 <Diagram id="spring-security-filter-chain" title={'How Spring Security filters a request'} height={845} />
 
@@ -138,7 +143,7 @@ The servlet container only knows `DelegatingFilterProxy`; it hands the request t
 
 ## What happens when you call a @Transactional method
 
-**In plain terms —** how `@Transactional` really works: a stand-in wraps your method to open a database transaction and commit it, or roll back if it throws — and why calling the method from inside the same class skips all of that.
+Inside the controller that request reached, your work runs in a database transaction. **In plain terms —** how `@Transactional` really works: a stand-in wraps your method to open a database transaction and commit it, or roll back if it throws — and why calling the method from inside the same class skips all of that.
 
 <Diagram id="spring-transactional-proxy" title={'What happens when you call a @Transactional method'} height={874} />
 
@@ -169,7 +174,7 @@ So the one idea to take away: **the transaction lives in the proxy, so a checked
 
 ## What a Spring Data JPA repository call does
 
-**In plain terms —** how a repository interface with no code behind it still runs queries — Spring writes the implementation for you — and why you must keep what `save()` hands back.
+And inside that transaction, your data reaches the database through a repository. **In plain terms —** how a repository interface with no code behind it still runs queries — Spring writes the implementation for you — and why you must keep what `save()` hands back.
 
 <Diagram id="spring-data-repository" title={'What a Spring Data JPA repository call does'} height={745} />
 

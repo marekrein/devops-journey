@@ -7,17 +7,22 @@ sidebar: { order: 11, label: "Diagrams — Concurrency" }
 import Diagram from '../../../../components/Diagram.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-**Concurrency** is about making many things happen at once without them tripping over each other. These diagrams show how Java runs tasks on threads, the new lightweight 'virtual' threads, the rule that lets one thread safely see another's work, and how its thread pools and locks behave.
+**Concurrency** in Java is the story of running your work on threads: one thread has a simple life, but you rarely have just one — real servers want very many, those many must see each other's work correctly, and you hand them tasks rather than steer each by hand. This page follows that story — each diagram is one stage, and each builds on the one before:
+
+1. **A thread's life** — the states one thread moves through, from created to finished. *(the single-thread picture everything else scales up from)*
+2. **Virtual threads** — millions of cheap threads that step off a real OS thread whenever they'd just be waiting.
+3. **happens-before** — the rule that lets one thread safely see what another thread wrote.
+4. **Thread pools** — how a pool decides, per task, to run it now, queue it, or refuse it.
+5. **Work stealing** — how idle workers inside a pool take tasks from busy ones so no core sits idle.
+6. **Locks (AQS)** — what happens when several threads want the same lock: one wins, the rest line up.
 
 <Aside type="tip" title="New to this? Read this first">
-Each section opens with a one-line **In plain terms** summary. The interactive diagram and the exact, spec-backed detail follow for those who want them — skip that if you only want the idea. Click any node to follow its connections, or open the diagram full screen.
+You don't need to know concurrency to follow along. Each section opens with a plain-language link from the one before and a one-line **In plain terms** summary. Below that is the interactive diagram and the precise, spec-backed detail for engineers who want it — skip that part if you just want the idea. Click any node in a diagram to follow its connections, or open it full screen; every fact links the Java spec or JDK source under **Sources**.
 </Aside>
-
-Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 ## How a Java thread moves between Thread.State values
 
-**In plain terms —** the life story of a thread — the states it passes through from created to finished, and what makes it pause along the way.
+Start with the simplest unit of all — a single thread. **In plain terms —** the life story of a thread — the states it passes through from created to finished, and what makes it pause along the way.
 
 <Diagram id="conc-thread-states" title={'How a Java thread moves between Thread.State values'} height={254} />
 
@@ -47,7 +52,7 @@ So the one idea to take away: **every arrow between states is triggered by one c
 
 ## How a virtual thread is scheduled, unmounted and pinned on JDK 25
 
-**In plain terms —** virtual threads — cheap, throwaway threads that step off a real OS thread whenever they'd just be waiting, so one machine can juggle millions at once.
+One thread is cheap to understand but costly to have thousands of, and real servers want exactly that — so Java made them cheap. **In plain terms —** virtual threads — cheap, throwaway threads that step off a real OS thread whenever they'd just be waiting, so one machine can juggle millions at once.
 
 <Diagram id="conc-virtual-thread" title={'How a virtual thread is scheduled, unmounted and pinned on JDK 25'} height={626} />
 
@@ -78,7 +83,7 @@ A virtual thread runs by being mounted on a carrier, a platform thread from a FI
 
 ## How happens-before makes a write visible to another thread
 
-**In plain terms —** the rulebook for when one thread is guaranteed to see what another thread wrote — ignore it and a thread can read stale or half-finished data.
+Now that many threads run at once, they must see each other's work correctly, not stale cached copies. **In plain terms —** the rulebook for when one thread is guaranteed to see what another thread wrote — ignore it and a thread can read stale or half-finished data.
 
 <Diagram id="conc-happens-before" title={'How happens-before makes a write visible to another thread'} height={786} />
 
@@ -108,7 +113,7 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 
 ## How ThreadPoolExecutor.execute decides between a thread, the queue and rejection
 
-**In plain terms —** how a thread pool decides, for each task, whether to run it now, queue it for later, or refuse it.
+You rarely create and coordinate threads by hand; you hand tasks to a pool and let it manage the threads. **In plain terms —** how a thread pool decides, for each task, whether to run it now, queue it for later, or refuse it.
 
 <Diagram id="conc-tpe-submit" title={'How ThreadPoolExecutor.execute decides between a thread, the queue and rejection'} height={513} />
 
@@ -139,7 +144,7 @@ So the one idea to take away: **`execute()` tries core thread, then queue, then 
 
 ## How ForkJoinPool work stealing and join work
 
-**In plain terms —** how idle workers 'steal' waiting tasks from busy ones, so no CPU core sits idle while there is work to do.
+Inside one kind of pool the workers don't sit still when their own pile runs dry. **In plain terms —** how idle workers 'steal' waiting tasks from busy ones, so no CPU core sits idle while there is work to do.
 
 <Diagram id="conc-forkjoin-steal" title={'How ForkJoinPool work stealing and join work'} height={782} />
 
@@ -170,7 +175,7 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 
 ## How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer
 
-**In plain terms —** what happens when several threads want the same lock: one gets it, the rest line up and wait their turn.
+And when those threads must take turns on shared state, they queue for a lock. **In plain terms —** what happens when several threads want the same lock: one gets it, the rest line up and wait their turn.
 
 <Diagram id="conc-aqs-acquire" title={'How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer'} height={446} />
 

@@ -7,17 +7,22 @@ sidebar: { order: 14, label: "Diagrams — Persistence" }
 import Diagram from '../../../../components/Diagram.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-**Persistence** is how Java objects get saved to and loaded from a database. JPA and Hibernate hide a lot of machinery to make it feel effortless; these diagrams show that machinery, right down to how PostgreSQL itself juggles concurrent changes.
+**Persistence** is the round-trip one object makes between your code and the database: you create it, change it, read what it relates to, and eventually two people change it at once — and JPA, Hibernate, PostgreSQL and the connection pool each take over one leg of that trip. This page follows a single object down that path — each diagram is one stage, and each builds on the one before:
+
+1. **Entity states** — where your object stands with JPA: new, managed, detached or removed, and why only a managed one is watched.
+2. **Flush and dirty checking** — how a managed object's changes get written for you, at flush, not when you call the setter.
+3. **Lazy loading** — how the related rows that object points at are fetched only when you first touch them.
+4. **`@Version` optimistic locking** — what happens when two transactions edit that same row at once.
+5. **PostgreSQL MVCC** — how the database itself decides that conflict, by keeping several versions of every row.
+6. **HikariCP** — the pooled database connection every step above quietly borrows and returns.
 
 <Aside type="tip" title="New to this? Read this first">
-Each section starts with a one-line **In plain terms** summary, then the interactive diagram and the exact, spec-backed detail. Read only as far as you need. Click any node to follow its connections, or open the diagram full screen.
+You don't need to know JPA to follow along. Each section opens with a plain-language link from the one before and a one-line **In plain terms** summary. Below that is the interactive diagram and the precise, spec-backed detail for engineers who want it — skip that part if you just want the idea. Click any node in a diagram to follow its connections, or open it full screen; every fact links the Jakarta Persistence, Hibernate, or PostgreSQL docs under **Sources**.
 </Aside>
-
-Every fact on each diagram links the Jakarta Persistence spec, Hibernate, or PostgreSQL docs under **Sources**.
 
 ## JPA entity states: new, managed, detached, removed
 
-**In plain terms —** an object JPA looks after is in one of four states; only a 'managed' one has its changes saved for you automatically.
+Start with the object itself: the first question is where it stands with JPA. **In plain terms —** an object JPA looks after is in one of four states; only a 'managed' one has its changes saved for you automatically.
 
 <Diagram id="data-entity-states" title={'JPA entity states: new, managed, detached, removed'} height={412} />
 
@@ -48,7 +53,7 @@ Jakarta Persistence 3.2 gives every entity instance one of four states: new, man
 
 ## How Hibernate flushes: dirty checking and the ActionQueue
 
-**In plain terms —** Hibernate doesn't save the moment you change a field — it remembers the original, then later compares and writes only what actually changed.
+A managed object saves its own changes automatically — here's how Hibernate decides what to write. **In plain terms —** Hibernate doesn't save the moment you change a field — it remembers the original, then later compares and writes only what actually changed.
 
 <Diagram id="data-flush-dirty-checking" title={'How Hibernate flushes: dirty checking and the ActionQueue'} height={733} />
 
@@ -79,7 +84,7 @@ Hibernate does not write when you call a setter or `persist()`. It keeps a snaps
 
 ## Lazy associations: proxies, N+1 and LazyInitializationException
 
-**In plain terms —** related data is fetched only when you first touch it — convenient, but the cause of the infamous 'N+1 queries' and the LazyInitializationException.
+Writing that object usually means reading the rows it relates to, and those come back lazily. **In plain terms —** related data is fetched only when you first touch it — convenient, but the cause of the infamous 'N+1 queries' and the LazyInitializationException.
 
 <Diagram id="data-lazy-loading" title={'Lazy associations: proxies, N+1 and LazyInitializationException'} height={710} />
 
@@ -110,7 +115,7 @@ A lazy association is a proxy or an unfetched collection wrapper. Its first use 
 
 ## @Version optimistic locking with two concurrent transactions
 
-**In plain terms —** letting two people edit the same row without locking it — the second to save is told 'someone changed this first, try again' instead of silently overwriting.
+Once two users write that same row, you need a concurrency story. **In plain terms —** letting two people edit the same row without locking it — the second to save is told 'someone changed this first, try again' instead of silently overwriting.
 
 <Diagram id="data-optimistic-locking" title={'@Version optimistic locking with two concurrent transactions'} height={645} />
 
@@ -141,7 +146,7 @@ With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and 
 
 ## PostgreSQL 18 MVCC: row versions and snapshots
 
-**In plain terms —** how PostgreSQL lets readers and writers work at the same time by keeping several versions of each row, so a reader never blocks a writer.
+That conflict is really decided one level down, by how PostgreSQL versions rows. **In plain terms —** how PostgreSQL lets readers and writers work at the same time by keeping several versions of each row, so a reader never blocks a writer.
 
 <Diagram id="data-pg-mvcc" title={'PostgreSQL 18 MVCC: row versions and snapshots'} height={678} />
 
@@ -171,7 +176,7 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 
 ## HikariCP getConnection(): borrow, wait, return, retire
 
-**In plain terms —** opening a database connection is slow, so a pool keeps a few ready and lends them out — here is how one is borrowed, waited for, and returned.
+And every bit of this round-trip rides on a borrowed database connection. **In plain terms —** opening a database connection is slow, so a pool keeps a few ready and lends them out — here is how one is borrowed, waited for, and returned.
 
 <Diagram id="data-hikari-borrow" title={'HikariCP getConnection(): borrow, wait, return, retire'} height={850} />
 

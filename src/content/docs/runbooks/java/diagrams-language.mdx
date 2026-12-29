@@ -7,17 +7,22 @@ sidebar: { order: 12, label: "Diagrams — Language and collections" }
 import Diagram from '../../../../components/Diagram.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-This is the **everyday Java you write** — maps, streams, try-with-resources, lambdas — and the surprising machinery underneath. Most developers use these daily but rarely see inside them; these diagrams do.
+This is the **everyday Java you write** — maps, streams, try-with-resources, lambdas — and the machinery underneath each construct. This page follows that story: you start with the most basic need, storing data, and each diagram hands off to the next until you reach the runtime trick that powers Spring and mocks:
+
+1. **`HashMap.put`** — the most basic need: file a key-and-value so you can find it again instantly.
+2. **`ConcurrentHashMap.put`** — the same map, made safe for many threads by locking one slot, not the whole thing.
+3. **Stream pipeline** — once data is stored, you process it: items flow through the pipeline one at a time, lazily.
+4. **try-with-resources** — processing often opens files and connections; this is how they always get closed, in order, even on failure.
+5. **Lambda (`invokedynamic`)** — modern Java writes all of the above with lambdas like `x -> x + 1`; here is what one actually compiles to.
+6. **JDK dynamic proxy** — the same runtime trick (generate a class on the fly) that links a lambda also builds proxies — the magic behind Spring and mocking.
 
 <Aside type="tip" title="New to this? Read this first">
-Each section starts with a one-line **In plain terms** summary, then the interactive diagram and the exact, spec-backed detail. Read only as deep as you like. Click any node to follow its connections, or open the diagram full screen.
+You don't need to know the JVM to follow along. Each section opens with a plain-language link from the one before and a one-line **In plain terms** summary. Below that is the interactive diagram and the precise, spec-backed detail for engineers who want it — skip that part if you just want the idea. Click any node in a diagram to follow its connections, or open it full screen; every fact links the Java spec or JDK source under **Sources**.
 </Aside>
-
-Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 ## How HashMap.put works
 
-**In plain terms —** how a HashMap files a key-and-value so it can find it again instantly — and what it does when two keys land in the same slot.
+Start with the most basic thing any program does — keep some data where you can get it back. **In plain terms —** how a HashMap files a key-and-value so it can find it again instantly — and what it does when two keys land in the same slot.
 
 <Diagram id="coll-hashmap-put" title={'How HashMap.put works'} height={480} />
 
@@ -46,7 +51,7 @@ So the one idea to take away: **a put is normally one hash, one slot lookup, and
 
 ## How ConcurrentHashMap.put works
 
-**In plain terms —** the thread-safe HashMap: many threads write at once by locking only the one slot they touch, never the whole map.
+That map breaks the moment two threads write to it at once, so here is the version built to survive that. **In plain terms —** the thread-safe HashMap: many threads write at once by locking only the one slot they touch, never the whole map.
 
 <Diagram id="coll-chm-put" title={'How ConcurrentHashMap.put works'} height={483} />
 
@@ -75,7 +80,7 @@ So the one idea to take away: **concurrency comes from locking at most one slot 
 
 ## How a stream pipeline runs
 
-**In plain terms —** a stream pushes items through the whole pipeline one at a time (not step-by-whole-list) — and does nothing at all until you ask for a result.
+Once the data is stored, you start processing it — and streams are how modern Java does that. **In plain terms —** a stream pushes items through the whole pipeline one at a time (not step-by-whole-list) — and does nothing at all until you ask for a result.
 
 <Diagram id="lang-stream-pipeline" title={'How a stream pipeline runs'} height={948} />
 
@@ -106,7 +111,7 @@ So the one idea to take away: **a stream threads each element through the entire
 
 ## How try-with-resources closes resources
 
-**In plain terms —** the safety net that always closes files and connections for you, in the right order, even when the code fails partway.
+That processing often opens files, sockets and connections — and every one of them has to be released, even when the work blows up. **In plain terms —** the safety net that always closes files and connections for you, in the right order, even when the code fails partway.
 
 <Diagram id="lang-try-with-resources" title={'How try-with-resources closes resources'} height={776} />
 
@@ -136,7 +141,7 @@ Resources in a `try (…)` header are initialised left to right and closed right
 
 ## How a lambda runs (invokedynamic and LambdaMetafactory)
 
-**In plain terms —** what a lambda like `x -> x + 1` really becomes — not a fresh object every time, but a hidden method the JVM wires up once and reuses.
+You wrote all of the above with lambdas without thinking about it — so here is what one of those arrows actually is. **In plain terms —** what a lambda like `x -> x + 1` really becomes — not a fresh object every time, but a hidden method the JVM wires up once and reuses.
 
 <Diagram id="lang-indy-lambda" title={'How a lambda runs (invokedynamic and LambdaMetafactory)'} height={783} />
 
@@ -167,7 +172,7 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 
 ## How a JDK dynamic proxy works
 
-**In plain terms —** a stand-in object that intercepts every method call and routes it to one handler — the trick behind Spring's `@Transactional` and mocking libraries.
+The same runtime move that linked that lambda — generate a class on the fly — is what builds a proxy. **In plain terms —** a stand-in object that intercepts every method call and routes it to one handler — the trick behind Spring's `@Transactional` and mocking libraries.
 
 <Diagram id="lang-dynamic-proxy" title={'How a JDK dynamic proxy works'} height={760} />
 

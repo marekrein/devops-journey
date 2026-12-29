@@ -6,3 +6,13 @@ node_modules/
 .DS_Store
 .claude/
 .sanitise-deny
+
+# Archify intermediate workflow scratch (deliverables are *.workflow.json + *.html)
+diagrams/*.browser-check.json
+diagrams/*.delivery.json
+diagrams/*.finalize.json
+diagrams/*.finalize-summary.json
+public/diagrams/*.browser-check.json
+public/diagrams/*.delivery.json
+public/diagrams/*.finalize.json
+public/diagrams/*.finalize-summary.json

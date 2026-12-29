@@ -21,6 +21,18 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 <Diagram id="coll-hashmap-put" title={'How HashMap.put works'} height={480} />
 
+**Follow the flow (start at the top "Find the bin" row, left to right):**
+
+1. **Scramble the key's hash.** The map takes the key's `hashCode()` number and mixes its high bits into its low bits (`h ^ (h >>> 16)`, called the hash *spread*). This stops keys that differ only in their high digits from piling into the same slot.
+2. **Pick a slot.** A **bin** (also called a bucket) is one slot in the backing array. The map finds which one with `(n - 1) & hash` — a fast way to compute `hash` modulo the array size `n`, which must be a power of two.
+3. **Empty slot? Just drop it in.** The common, cheap case: the bin was empty, so the key-and-value go straight there.
+4. **Check if the table is getting full.** The map compares how many entries it holds against the **load factor** (0.75): once `size` passes `capacity × 0.75`, it triggers a resize. The **cyan box** at the top is `resize()`, which doubles the array and splits each old bin into a "lo" half (keeps the same index) and a "hi" half (moves to `index + old capacity`).
+5. **Slot already taken? (drop into "Occupied bin.")** This is a *collision* — two keys landed in the same bin. If a stored key is equal to yours, the map just overwrites its value.
+6. **Otherwise chain it on (the "Write" row).** The new entry is appended to that bin's short linked list, or to its red-black tree if the bin was already tree-shaped.
+7. **The `treeify` branch (purple dashed arrows).** When a bin grows past 8 entries *and* the table has at least 64 slots, that bin converts its list into a **red-black tree** (a self-balancing tree that keeps lookups fast even in a crowded bin). With fewer than 64 slots it resizes instead.
+
+So the one idea to take away: **a put is normally one hash, one slot lookup, and a drop-in; lists, trees and resizing are all fallbacks for when slots get crowded.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -38,6 +50,18 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 <Diagram id="coll-chm-put" title={'How ConcurrentHashMap.put works'} height={483} />
 
+**Follow the flow (start on the middle row, the lock-free fast path):**
+
+1. **Empty slot? Claim it with no lock (green arrow).** A **bin** is one slot in the array. If it's empty, the thread drops its entry in with a single **CAS** — compare-and-swap, one atomic machine instruction that writes only if the slot is still empty, so no two threads can both win. No lock is taken at all.
+2. **Slot taken? (drop down.)** The thread now needs the one occupied bin, so it looks at what's in it.
+3. **Is a resize in progress?** If the bin's first node is a `ForwardingNode` (marked with the special hash value `MOVED`), the map is being resized right now. Instead of waiting, the thread calls `helpTransfer` and pitches in copying bins into the bigger array (one of the **purple dashed** side paths). There is no global resize lock — every thread that hits a moved bin helps.
+4. **Otherwise lock just this one bin (the red box).** The thread does `synchronized` on that bin's head node only — the **red box** is the sole lock in the whole operation, and it covers one slot, never the map. Other threads keep writing to other bins freely.
+5. **Insert or replace inside the locked bin.** Same as a plain map: overwrite an equal key, or append to the bin's list or tree.
+6. **The `treeifyBin` side path (purple dashed).** If a bin gets long but the table still has fewer than 64 slots, it grows the table instead of building a tree.
+7. **Bump the size counter.** The count isn't one shared field (that would be a contention bottleneck); it's spread across several `CounterCell`s — *striped* so different threads increment different cells.
+
+So the one idea to take away: **concurrency comes from locking at most one slot at a time — empty slots need no lock, and even a resize is shared work, never a global freeze.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -54,6 +78,18 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 **In plain terms —** a stream pushes items through the whole pipeline one at a time (not step-by-whole-list) — and does nothing at all until you ask for a result.
 
 <Diagram id="lang-stream-pipeline" title={'How a stream pipeline runs'} height={948} />
+
+**Follow the flow (top to bottom; the green arrows are your own calls):**
+
+1. **Your `filter` and `map` calls just build a plan.** Each one links another stage onto the pipeline but reads nothing yet — the stream is **lazy**: no element moves until you ask for a result.
+2. **The terminal operation starts the work.** A **terminal op** is the call that produces a value (like `collect` or `findFirst`); it's what finally pulls elements through.
+3. **The stages wire up as a chain of sinks, last stage first.** A **`Sink`** is a little handler that does its job then passes the element to the next sink. They're built back-to-front so the first thing an element meets is your `filter`.
+4. **The source pushes elements through one at a time (middle band).** Watch element `a`: it passes the filter, gets mapped, and lands in the collector — *before* element `b` is even read. It is not "filter the whole list, then map the whole list."
+5. **Element `b` is dropped by the filter.** It never reaches the later stages; the pipeline simply moves on to the next element.
+6. **A short-circuiting terminal op can stop early (last band).** `findFirst` checks `cancellationRequested()` after each element and, once it has its answer, tells the source to stop pulling — the rest of the data is never touched.
+7. **The exception — stateful ops.** An operation like `sorted()` can't work one element at a time; it buffers the whole stream and only releases elements at the end (`end()`), because it must see everything before it can order anything.
+
+So the one idea to take away: **a stream threads each element through the entire pipeline before fetching the next, and does nothing until a terminal op demands a result.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -74,6 +110,17 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 <Diagram id="lang-try-with-resources" title={'How try-with-resources closes resources'} height={776} />
 
+**Follow the flow (top to bottom, reading downward as time passing):**
+
+1. **Resources open left to right.** Everything you declare in the `try (…)` header is created in order — say `a` first, then `b`.
+2. **Your code runs in the body.** Suppose it fails here and throws an exception; call it **E1**, the *primary* exception. The **red lifeline** tracks E1 as the thing currently being thrown.
+3. **Closing starts immediately, inside the statement.** Before any `catch` or `finally` you wrote gets a turn, the resources are closed — this is the part people get wrong: your handler does *not* run while the resource is still open.
+4. **Resources close right to left.** `b.close()` runs first, then `a.close()` — the reverse of how they opened, so each resource is torn down before the one it depended on.
+5. **A failing `close()` doesn't erase the real error.** If `b.close()` itself throws (call it **E2**), E2 does not replace E1. It's attached to E1 as a **suppressed exception** via `Throwable.addSuppressed`, and E1 stays the one propagating (follow the red lifeline carrying E2 along).
+6. **Only now do your handlers run (last band).** Your `catch`/`finally` finally sees E1 — after both resources are already closed — with E2 riding along in its suppressed list.
+
+So the one idea to take away: **close always happens first and in reverse order, and the original failure always wins — a broken `close()` is recorded, never a cover-up.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -93,6 +140,18 @@ Resources in a `try (…)` header are initialised left to right and closed right
 
 <Diagram id="lang-indy-lambda" title={'How a lambda runs (invokedynamic and LambdaMetafactory)'} height={783} />
 
+**Follow the flow (top to bottom: compile time, first run, then every later run):**
+
+1. **At compile time, javac hides the body in a method.** It does *not* make an inner class. The lambda's code moves into a private synthetic method (named like `lambda$main$0`, static unless the body uses `this`), and where the lambda sat, the compiler leaves one instruction: **`invokedynamic`** — a "fill this in later" call the JVM wires up on first use.
+2. **That instruction names a bootstrap method.** A **bootstrap method** is a one-time setup routine the JVM runs the first time an `invokedynamic` executes. Here it's `LambdaMetafactory.metafactory`.
+3. **First execution does the one-off linkage (orange lifelines).** The bootstrap spins up a **hidden class** (a class generated at run time that implements your functional interface, e.g. `Function`) and hands back a **`CallSite`** — a permanent link object bound to that instruction.
+4. **Every later execution is cheap.** The `invokedynamic` skips the bootstrap entirely and just calls whatever the `CallSite`'s target points to. Setup happened once; reuse is nearly free.
+5. **Calling the lambda forwards to the hidden method.** When you invoke `apply`, it jumps to that synthetic `lambda$` method, with any **captured** variable (like `k`) prepended as a hidden argument.
+6. **Capturing vs non-capturing decides reuse.** A *non-capturing* lambda (uses nothing from around it) returns one cached instance reused forever; a *capturing* one (holds `k`) must make a fresh instance per evaluation to carry those values. (The spec doesn't promise object identity either way.)
+7. **The green card: string concatenation works the same way.** `"a" + x` also compiles to `invokedynamic`, just with `StringConcatFactory` as its bootstrap method (JEP 280).
+
+So the one idea to take away: **a lambda is a hidden method the JVM links once via `invokedynamic`, then reuses — not a fresh object on every call.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -111,6 +170,18 @@ javac does not compile a lambda into an inner class. It moves the body into a pr
 **In plain terms —** a stand-in object that intercepts every method call and routes it to one handler — the trick behind Spring's `@Transactional` and mocking libraries.
 
 <Diagram id="lang-dynamic-proxy" title={'How a JDK dynamic proxy works'} height={760} />
+
+**Follow the flow (top to bottom: build it, a normal call, then a failing call):**
+
+1. **Create the stand-in.** `Proxy.newProxyInstance` builds a brand-new class *at run time* that implements the interfaces you hand it. Because it only implements interfaces, the proxy is *not* an instance of your real class.
+2. **A caller invokes a method on the proxy.** Every call — even `equals`, `hashCode`, `toString` — is funneled to one place.
+3. **The proxy routes to the handler.** That one place is `InvocationHandler.invoke(proxy, method, args)` — the **`InvocationHandler`** is your single interception point, receiving which `Method` was called and its arguments.
+4. **The handler forwards to the real object.** It typically calls `method.invoke(target, args)` to run the actual code on the real *target* object, then passes the result back out: caller → proxy → handler → target, and back.
+5. **A caveat the diagram doesn't draw: self-calls skip the proxy.** If the target internally calls `this.other()`, that call goes straight to the real method — it never passes back through the proxy or the handler.
+6. **The failure path.** When the target throws, reflection wraps it in an `InvocationTargetException`. If the handler rethrows that without unwrapping it, the JVM rewraps it again and the caller sees a confusing **`UndeclaredThrowableException`** instead of the real cause.
+7. **The violet card: subclass proxies.** JDK proxies need an interface. Tools like CGLIB (Spring) and Byte Buddy (Hibernate) instead generate a *subclass* of the target class, so they can proxy plain classes — but not `final` ones, since you can't subclass `final`.
+
+So the one idea to take away: **a JDK proxy sends every interface-method call through one handler — great for cross-cutting logic, as long as you unwrap exceptions and remember self-calls bypass it.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>

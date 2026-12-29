@@ -21,6 +21,19 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 
 <Diagram id="conc-thread-states" title={'How a Java thread moves between Thread.State values'} height={254} />
 
+**Follow the flow (top to bottom, along the green main path):**
+
+1. **A thread is born as `NEW`** — the object exists but nothing is running yet. `Thread.State` is the JDK's name for which of six life stages a thread is in.
+2. **Calling `start()` moves it to `RUNNABLE`** — eligible to run. "Runnable" means ready or running; the operating system decides exactly when it gets a CPU.
+3. **From `RUNNABLE` a live thread can stop running three ways** — the orange states below it. Each is caused by one specific action.
+4. **`BLOCKED`** means it is waiting to enter a `synchronized` block whose **monitor** (the built-in lock every Java object carries) another thread still holds.
+5. **`WAITING`** means it parked itself with no deadline — `wait()`, `join()`, or `park()` (a low-level "pause me" from `LockSupport`). Note: a thread stuck in `ReentrantLock.lock()` parks this way, so a thread dump shows it `WAITING`, not `BLOCKED`.
+6. **`TIMED_WAITING`** is the same, but with a timeout — `sleep(ms)` or a timed `wait`/`join`/`park` — so it wakes on its own.
+7. **Waking from `wait()` is not instant** (the purple dashed arrows): the thread must re-acquire the monitor first, so it passes back through `BLOCKED` before it is `RUNNABLE` again.
+8. **When `run()` finishes, the thread reaches `TERMINATED`** and never runs again.
+
+So the one idea to take away: **every arrow between states is triggered by one concrete call or event, and "blocked waiting for a lock" (`BLOCKED`) is a different state from "parked with no deadline" (`WAITING`).**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -37,6 +50,18 @@ Every fact on each diagram links the Java spec or JDK source under **Sources**.
 **In plain terms —** virtual threads — cheap, throwaway threads that step off a real OS thread whenever they'd just be waiting, so one machine can juggle millions at once.
 
 <Diagram id="conc-virtual-thread" title={'How a virtual thread is scheduled, unmounted and pinned on JDK 25'} height={626} />
+
+**Follow the flow (top to bottom, along the green arrows):**
+
+1. **A virtual thread can't touch the CPU on its own** — it must be **mounted** on a **carrier**, which is a real operating-system thread drawn from a `ForkJoinPool` scheduler (a first-in-first-out, or FIFO, pool of worker threads). Mounting means "run my code on that real thread for now".
+2. **While mounted it runs normally** until it hits something that would make it wait — reading from a socket, or a `park()` ("pause me") call.
+3. **At that point it unmounts instead of blocking the carrier.** Its **continuation** — the saved stack of half-finished method calls — is copied to the heap, and the carrier is handed back to the pool (the grey dashed return arrow) so another virtual thread can use it. This is why one machine can run millions of them: a waiting one costs memory, not a whole OS thread.
+4. **When the thing it waited for is ready** (the purple dashed wake-up arrows), the virtual thread is resubmitted to the scheduler and resumes — possibly on a *different* carrier than before.
+5. **If every carrier is busy, the pool may add a temporary one** (compensation, also purple dashed) so progress continues.
+6. **Pinning is the exception** (the red arrow): sometimes the virtual thread *cannot* unmount and the carrier stays blocked with it. On JDK 25 this happens when it blocks under a **native frame** — a native method, a foreign-function call, class loading, or a class initializer — or while waiting for another thread to initialize a class.
+7. **Note what no longer pins:** since JDK 24 (JEP 491), `synchronized` blocks and `Object.wait()` unmount cleanly, so they are not on the red path anymore.
+
+So the one idea to take away: **a virtual thread steps off its real carrier thread whenever it would merely wait, except in the few pinned cases (red) where it is stuck holding the carrier.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -57,6 +82,17 @@ A virtual thread runs by being mounted on a carrier, a platform thread from a FI
 
 <Diagram id="conc-happens-before" title={'How happens-before makes a write visible to another thread'} height={786} />
 
+**Follow the flow (top to bottom, each band is one scenario; Thread A on the left, Thread B on the right):**
+
+1. **The problem:** each thread may keep its own cached copy of a variable, so a value Thread A wrote is not automatically seen by Thread B. **happens-before** is the Java Memory Model's rule that says exactly when a read *is* guaranteed to see a write.
+2. **Inside one thread, order is guaranteed** — statements take effect in the order you wrote them (program order). The hard part is crossing between threads.
+3. **A cross-thread guarantee needs a matching pair of actions** called a **synchronizes-with** edge. Thread A does a *release* (the green arrows): a write to a `volatile` variable (one marked to never be cached stale), or unlocking a monitor.
+4. **Thread B does the matching *acquire*** (the purple dashed arrows): reading that same `volatile` variable, or locking that same monitor. The release must come before the acquire for the link to form.
+5. **Once that link exists, everything Thread A did before its release is visible to Thread B after its acquire** (the grey dashed "value read" arrows) — not just the flag itself. This is transitivity: plain writes ride along behind the `volatile` write.
+6. **The bottom band shows the failure** (the red arrows): no `volatile`, no lock, so no happens-before edge. This is a **data race** — Thread B may spin forever on a cached flag or read a half-built object.
+
+So the one idea to take away: **a write is only guaranteed visible across threads when a release (green) is paired with a matching acquire (purple); with no such pair you have a data race (red) and may see stale or half-finished data.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -75,6 +111,18 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 **In plain terms —** how a thread pool decides, for each task, whether to run it now, queue it for later, or refuse it.
 
 <Diagram id="conc-tpe-submit" title={'How ThreadPoolExecutor.execute decides between a thread, the queue and rejection'} height={513} />
+
+**Follow the flow (left to right, through the three decisions in the `execute()` lane):**
+
+1. **A task arrives at `execute()`.** The pool now makes three checks in order, and the first one that says "yes" wins.
+2. **Check 1 — are we below `corePoolSize`?** `corePoolSize` is the number of always-on worker threads the pool keeps. If fewer are running, it starts a new worker and runs the task immediately (green, dropping into the worker lane).
+3. **Check 2 — can the work queue take it?** At or above core size, it tries to put the task on the **work queue** (a holding line of tasks waiting for a free worker). If the queue accepts, the task waits there (green).
+4. **Check 3 — can we add another worker?** Only if the queue *refuses* does the pool create an extra worker, up to `maximumPoolSize` (the hard ceiling on worker threads).
+5. **Out of options → rejection** (the red exit): past `maximumPoolSize` with a full queue, the task goes to the `RejectedExecutionHandler` — the policy object that decides what to do with a task the pool can't take.
+6. **The handler fans out to four built-in policies**, each drawn in the lane it affects: run it on the caller's own thread, throw an exception, silently discard the new task, or discard the oldest queued one.
+7. **The common trap:** with an unbounded `LinkedBlockingQueue` (a queue with no size limit), check 2 *never* fails — so checks 3 and `maximumPoolSize` are never reached, and the pool never grows past `corePoolSize`.
+
+So the one idea to take away: **`execute()` tries core thread, then queue, then extra thread, then rejection — and an unbounded queue quietly disables everything after the queue step.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -95,6 +143,18 @@ Under the Java Memory Model a read is guaranteed to see a write only if the writ
 
 <Diagram id="conc-forkjoin-steal" title={'How ForkJoinPool work stealing and join work'} height={782} />
 
+**Follow the flow (top to bottom, through Submit, Fork, Steal and Join):**
+
+1. **Each worker thread owns a `deque`** — a double-ended queue, a list you can add to and take from at either end. A task is submitted into the pool to get things started.
+2. **`fork()` splits work and pushes a subtask onto the top of the owner's own deque.** The owner also pops from the **top**, so it always runs its newest task first — last-in-first-out (LIFO). These are the grey arrows: a worker busy on its own pile.
+3. **An idle worker doesn't sit still — it steals.** It takes a task from the **base** (bottom) of a *busy* worker's deque — first-in-first-out (FIFO), so it grabs that worker's oldest task. These are the purple dashed arrows. Taking from the opposite end keeps the two workers out of each other's way.
+4. **`join()` waits for a forked subtask's result — but it is not a plain blocking wait.** First, if the subtask is still sitting on the joiner's own deque, the joiner just runs it right now.
+5. **If it was already stolen, the joiner helps the thief** — it steals back related subtasks and runs them, so it stays useful instead of idling (more purple dashed steal-backs).
+6. **Only as a last resort does it compensate and block** (the red arrow): the pool spins up a spare worker to keep the core count busy, and the joiner finally blocks waiting.
+7. **The catch:** plain blocking I/O inside a task gets *no* compensation — the pool doesn't know to add a spare — unless you wrap it in a `ManagedBlocker`, the hook that tells the pool "I'm about to block, add a replacement".
+
+So the one idea to take away: **owners work their own deque top (LIFO), idle workers steal from the base (FIFO), and `join()` keeps the joiner doing useful work rather than simply waiting — blocking with compensation (red) is the last resort.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -113,6 +173,18 @@ Each `ForkJoinPool` worker owns a deque. `fork()` pushes onto its top, and the o
 **In plain terms —** what happens when several threads want the same lock: one gets it, the rest line up and wait their turn.
 
 <Diagram id="conc-aqs-acquire" title={'How ReentrantLock.lock() acquires through AbstractQueuedSynchronizer'} height={446} />
+
+**Follow the flow (start at `lock()` top-left, green = fast path, then left to right through the slow AQS lane):**
+
+1. **The lock's status is one number** — the `state` field in AQS (`AbstractQueuedSynchronizer`, the shared machinery Java locks are built on). `0` means free; a positive number is how many times the owner has locked it.
+2. **`lock()` tries the fast path first:** a **CAS** (compare-and-set — an atomic "change it from 0 to 1 only if it's still 0") to flip `state` from `0` to `1`. If it succeeds, the thread owns the lock (green → "lock held"). Done.
+3. **If the current thread already owns it, it just increments `state`** — that's the "reentrant" part: the same thread can lock again without deadlocking itself, as long as it unlocks the same number of times.
+4. **Any other thread takes the slow path** (left to right through the AQS lane): it is appended to a wait queue — a CLH-variant queue, a linked line of waiters — using `casTail` (an atomic append), and then **parks** (suspends itself).
+5. **The bottom lane is `unlock()`.** Only the release that brings `state` back down to `0` unparks the first thread in the queue, which then wakes up and retries the lock.
+6. **The woken waiter can still lose** (the red dashed arrow): by default the lock is **nonfair**, so a brand-new thread calling `lock()` at that instant can **barge** in and grab it first. The woken waiter simply parks again.
+7. **Fairness is the trade-off:** a fair lock uses `hasQueuedPredecessors()` to make new arrivals yield to the queue — no barging, but lower throughput. Even then, an untimed `tryLock()` always barges.
+
+So the one idea to take away: **the lock is just an atomic number (`state`); winners flip it with one CAS (green), everyone else lines up and parks, and by default a newcomer can barge past a just-woken waiter (red).**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>

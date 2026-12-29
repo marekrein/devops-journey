@@ -21,6 +21,18 @@ Every fact on each diagram links the Jakarta Persistence spec, Hibernate, or Pos
 
 <Diagram id="data-entity-states" title={'JPA entity states: new, managed, detached, removed'} height={412} />
 
+**Follow the flow (start top at New, down the green main path):**
+
+1. **A brand-new object is "new".** You just did `new Order()` — JPA doesn't know it exists yet and nothing is in the database.
+2. **`persist()` makes it "managed".** Managed means JPA is now watching this object inside its **persistence context** (the in-memory workspace of objects it tracks for the current transaction). Follow the green arrow down to the managed box.
+3. **While managed, you don't call save.** Change a field and JPA writes the change for you at flush (the moment it pushes pending changes to the database). This is the whole point of the green main path.
+4. **`remove()` then DELETE** takes a managed object to "removed" and deletes its row — the green arrow ending at the DELETE.
+5. **The branch below Managed is "detached".** When the context closes, the object becomes detached: a plain object JPA no longer watches, so changes to it reach nothing.
+6. **`merge()` re-attaches — but watch the catch.** `merge(order)` copies your detached object's data onto a *managed* copy and returns **that copy**. The `order` you passed in stays detached, so you must use the returned instance.
+7. **Red boxes are mistakes.** Calling an operation on an object in the wrong state throws — that's what the red exception boxes mark.
+
+So the one idea to take away: **only a "managed" object saves its own changes; "new", "detached" and "removed" do not, and `merge` hands you a new managed object rather than fixing the one you gave it.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -39,6 +51,18 @@ Jakarta Persistence 3.2 gives every entity instance one of four states: new, man
 **In plain terms —** Hibernate doesn't save the moment you change a field — it remembers the original, then later compares and writes only what actually changed.
 
 <Diagram id="data-flush-dirty-checking" title={'How Hibernate flushes: dirty checking and the ActionQueue'} height={733} />
+
+**Follow the flow (top to bottom, green arrows are the flush steps):**
+
+1. **Load an entity.** Hibernate reads the row and keeps a **snapshot** — a private copy of the field values as they were when loaded. Note there's no SQL for your later changes yet.
+2. **Change a field in memory.** You call a setter or `persist()`. Still no SQL — Hibernate just holds the change in the **persistence context** (its in-memory workspace of tracked objects).
+3. **A query arrives, and the green arrow triggers a flush.** In the default **AUTO** mode (Hibernate decides when to flush) a flush happens before any query whose results your pending changes could affect, and before commit.
+4. **Dirty checking runs.** "Dirty" means changed. Hibernate compares each object's current fields against its snapshot and finds exactly what differs.
+5. **Changes go into the ActionQueue.** The **ActionQueue** is Hibernate's ordered to-do list of `INSERT`, `UPDATE` and `DELETE` statements.
+6. **SQL runs in the queue's fixed order** — inserts, then updates, then deletes — **not** in the order you made your calls. By default each statement is sent one at a time; **JDBC batching** (grouping many statements into one round-trip) stays off until you set `hibernate.jdbc.batch_size`.
+7. **Commit** finalises everything.
+
+So the one idea to take away: **Hibernate delays all SQL, then at flush it diffs each object against its loaded snapshot and writes only the real changes, in its own order — not yours.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -59,6 +83,18 @@ Hibernate does not write when you call a setter or `persist()`. It keeps a snaps
 
 <Diagram id="data-lazy-loading" title={'Lazy associations: proxies, N+1 and LazyInitializationException'} height={710} />
 
+**Follow the flow (top band down to the fixes at the bottom):**
+
+1. **Top band — a lazy association starts as a placeholder.** "Lazy" means related data isn't loaded until you touch it. Hibernate hands you a **proxy** (a stand-in object) or an unfetched collection wrapper instead of the real data.
+2. **First touch runs a SELECT.** The moment you actually read the proxy, Hibernate fires a query to fetch it — but only while the **persistence context** (its in-memory workspace, alive during the transaction) is still open.
+3. **Second band — the N+1 problem.** Loop over N parent rows and touch each one's lazy collection: that's 1 query for the parents plus N more, one per parent. Lots of small queries where one would do.
+4. **Red band — the failure after the session closes.** Touch a lazy association *after* the context has closed and there's no open session to run the SELECT, so you get `LazyInitializationException` (loading something lazy too late).
+5. **Bottom band — the real fix, and don't reach for EAGER.** "Eager" (load immediately, always) seems to solve it but creates its own problems; `@ManyToOne` is eager by default already.
+6. **Keep associations lazy and fetch per use case.** Ask for exactly the data a given operation needs, using `join fetch` (pull the association in the same query) or an **EntityGraph** (a declared plan of what to load).
+7. **The dashed purple arrow is batch fetching** — a fallback that groups the extra loads into fewer selects but stays lazy.
+
+So the one idea to take away: **lazy loading defers queries until first touch; the cure for N+1 and `LazyInitializationException` is to fetch what you need in the query with `join fetch` or an EntityGraph, not to flip the mapping to EAGER.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -77,6 +113,18 @@ A lazy association is a proxy or an unfetched collection wrapper. Its first use 
 **In plain terms —** letting two people edit the same row without locking it — the second to save is told 'someone changed this first, try again' instead of silently overwriting.
 
 <Diagram id="data-optimistic-locking" title={'@Version optimistic locking with two concurrent transactions'} height={645} />
+
+**Follow the flow (two lanes — Transaction A left, Transaction B right, PostgreSQL in the middle):**
+
+1. **Both read the same row.** A and B each load the row, including its `@Version` column — a counter Hibernate keeps so it can tell if the row changed underneath you. This is **optimistic locking**: nobody locks the row up front; you assume no clash and check at write time.
+2. **Follow the green UPDATE from A.** Hibernate writes `... and version = ?` into the `WHERE` clause and bumps the version. The condition means "only update if the version is still what I read."
+3. **A checks the row count.** One row updated means success; A commits. Its version is now higher than what B read.
+4. **Now B's green-then-waiting UPDATE.** On PostgreSQL B's UPDATE doesn't fail immediately — it hits a **row lock** (A holds the row) and waits, shown by the waiting arrow.
+5. **After A commits, B re-checks its `and version = ?`** against the new row version — and it no longer matches.
+6. **Red marks the conflict.** B's update count is 0, so Hibernate throws `OptimisticLockException` ("someone changed this first") and marks the transaction for rollback.
+7. **The dashed purple arrow is the retry** in a fresh transaction: re-read the now-current row and try again. Because the UPDATE runs at flush, the exception usually surfaces at commit — outside your method — unless you call `flush()` yourself.
+
+So the one idea to take away: **`@Version` lets two transactions edit freely, then the slower writer is cleanly told `OptimisticLockException` instead of silently overwriting the other's change.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -97,6 +145,17 @@ With a `@Version` attribute, Hibernate adds `and version=?` to every UPDATE and 
 
 <Diagram id="data-pg-mvcc" title={'PostgreSQL 18 MVCC: row versions and snapshots'} height={678} />
 
+**Follow the flow (two bands — Session 1 runs the same SELECT twice in each; watch what changes after Session 2 commits):**
+
+1. **An UPDATE never overwrites in place.** This is **MVCC** (multi-version concurrency control): PostgreSQL keeps several versions of a row so readers never block writers. Every UPDATE writes a *new* row version, tagged with the id of the transaction that created it (`xmin`); the old version stays put.
+2. **Each statement reads through a snapshot** — a frozen view of which row versions count as visible to it. This is why a reader never waits on a writer: it just reads the versions its snapshot allows.
+3. **Top band is READ COMMITTED (the default).** Every statement takes a *fresh* snapshot. So Session 1's first SELECT, then Session 2 commits a change, then Session 1's second SELECT — the two SELECTs return **different** data. Normal here.
+4. **Bottom band is REPEATABLE READ.** The snapshot is fixed at the first statement, so both of Session 1's SELECTs return the **same** data even after Session 2 commits.
+5. **Red is the serialization error.** Under REPEATABLE READ, if Session 1 tries to update a row someone else changed since its snapshot froze, PostgreSQL rejects it with `SQLSTATE 40001` and the whole transaction must be retried from the top.
+6. **The dashed purple arrow is VACUUM** — background cleanup that removes old row versions from disk once no snapshot can still see them.
+
+So the one idea to take away: **MVCC keeps old row versions so reads never block writes; READ COMMITTED re-snapshots per statement (data can shift mid-transaction), REPEATABLE READ freezes one snapshot (and may fail with `40001`), and `VACUUM` sweeps up the dead versions.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -115,6 +174,18 @@ PostgreSQL never updates a row in place. Every UPDATE writes a new row version t
 **In plain terms —** opening a database connection is slow, so a pool keeps a few ready and lends them out — here is how one is borrowed, waited for, and returned.
 
 <Diagram id="data-hikari-borrow" title={'HikariCP getConnection(): borrow, wait, return, retire'} height={850} />
+
+**Follow the flow (three bands top to bottom — fast path, exhausted pool, then `close()`):**
+
+1. **Top band — the fast path.** Opening a real database connection is slow, so a **connection pool** keeps a few open and lends them out. `getConnection()` borrows an idle one from HikariCP's **ConcurrentBag** (its lock-light store of connections).
+2. **It looks in the cheapest place first.** The bag checks the calling thread's own recently returned connections, then the shared list.
+3. **It only validates a stale one.** If the connection has sat unused for more than 500 ms it's health-checked before handing over; otherwise it's returned as-is.
+4. **Second band — the pool is exhausted.** If nothing is idle, HikariCP opens new connections up to `maximumPoolSize` (the hard cap on open connections).
+5. **At the cap, the caller waits.** It blocks up to `connectionTimeout` (30 s by default). **Red marks the timeout:** if no connection frees up in time, you get `SQLTransientConnectionException`.
+6. **Third band — `close()` doesn't actually close.** Despite the name, `close()` rolls back any uncommitted work and **returns** the connection to the bag for reuse. This is why forgetting it eventually starves the pool.
+7. **The dashed purple arrows at the bottom are the housekeeper.** `maxLifetime` caps how long a connection may live; the background housekeeper retires an expired one — **but only while it's idle** — and opens a fresh replacement.
+
+So the one idea to take away: **`getConnection()` hands back a ready connection from the bag in the common case, makes you wait up to `connectionTimeout` when the pool is maxed out, and `close()` returns the connection rather than closing it.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>

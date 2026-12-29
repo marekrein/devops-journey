@@ -21,6 +21,19 @@ Every fact on each diagram links the Spring or Jakarta documentation under **Sou
 
 <Diagram id="spring-bean-lifecycle" title={'How Spring creates and destroys a bean'} height={543} />
 
+**Follow the flow (left to right through Create and Initialize, then down to Ready):**
+
+1. **Spring instantiates a singleton bean.** A *bean* is one of your objects that Spring builds and manages; *singleton* means Spring keeps one shared copy. Spring calls its constructor.
+2. **It injects the dependencies.** *Dependency injection* means Spring hands the bean the other beans it needs, instead of the bean creating them itself.
+3. **It fires the Aware callbacks** (blue boxes). *Aware callbacks* are hooks where the bean can ask for Spring's own infrastructure — its name, or the container it lives in.
+4. **The first orange box runs.** A `BeanPostProcessor` is a plugin that can inspect or change every bean just before and just after initialisation; here it gets `postProcessBeforeInitialization`.
+5. **Your init methods run** (blue box): `@PostConstruct` — a method marked to run once after injection — and any custom init method.
+6. **The second orange box runs:** `postProcessAfterInitialization`. This is where *auto-proxy creators* (also `BeanPostProcessor`s) wrap the bean — *auto-proxy* means swapping your object for a stand-in that adds extras like `@Transactional`.
+7. **Only now is the bean published** to Ready, available for others to inject.
+8. **The lower lanes are the exceptions:** a failure during any step, a *prototype*-scoped bean (a fresh instance every time, never cached), and the shutdown callbacks at the very end.
+
+So the one idea to take away: **your `@PostConstruct` in step 5 runs on the raw object, before the proxy is created in step 6 — so init-time code never sees `@Transactional` or any other advice.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -37,6 +50,19 @@ A singleton bean is instantiated, injected, handed its Aware callbacks, and then
 **In plain terms —** everything `SpringApplication.run` does between `main` starting and your app being ready to serve its first request.
 
 <Diagram id="spring-boot-startup" title={'What SpringApplication.run does'} height={505} />
+
+**Follow the flow (follow the snake: top lane left to right, then `refresh()` right to left, then the bottom lane left to right):**
+
+1. **Top lane, green boxes are SpringApplication steps.** `run` prepares the Environment — the merged set of config properties and profiles your app reads.
+2. **It prints the banner, then creates the ApplicationContext** — the container that holds and wires all your beans — picking the type that matches what's on the classpath (web or plain).
+3. **It calls `refresh()`,** and the flow doubles back right to left through the blue refresh boxes.
+4. **Your `@Configuration` classes are parsed first** — these are the classes that declare your beans.
+5. **Then auto-configuration is imported** — Spring Boot's ready-made beans. It runs as a `DeferredImportSelector`, meaning it is deliberately handled *after* your own config, which is why `@ConditionalOnMissingBean` (a bean that appears only if you didn't define one yourself) backs off.
+6. **Every non-lazy singleton is built** — all shared beans not marked to load on demand.
+7. **The grey boxes touch the embedded web server:** it is created in `onRefresh` but does not start listening until `finishRefresh` in the bottom lane, once every bean exists.
+8. **The red lane is where any startup exception ends up.**
+
+So the one idea to take away: **your own beans are defined before auto-configuration runs, so you always win a tie — and the server accepts traffic only after everything else is built.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -55,6 +81,19 @@ A singleton bean is instantiated, injected, handed its Aware callbacks, and then
 
 <Diagram id="spring-mvc-request" title={'How Spring MVC handles a request'} height={848} />
 
+**Follow the flow (top to bottom, green arrows are the main request, grey dashed arrows are the returns):**
+
+1. **The request clears the servlet filters,** then reaches the `DispatcherServlet` — the single front-door servlet that routes every Spring MVC request.
+2. **It asks a HandlerMapping** — the lookup that matches a URL to the method that handles it — for the handler and its *interceptors* (an interceptor is code that runs around a request).
+3. **Each interceptor's `preHandle` runs** — code that runs before your controller, e.g. to check something or stop the request early.
+4. **A HandlerAdapter** — the piece that knows how to invoke your handler — resolves the method arguments, calls your controller method, and handles its return value.
+5. **For a `@ResponseBody` or `ResponseEntity` method** (ones that send data straight back as the body, not a web page), the body is written and committed right here, inside the HandlerAdapter.
+6. **Only then does each interceptor's `postHandle` run** — which is why it cannot change a REST body that was already sent; use `ResponseBodyAdvice` (a hook that edits the body as it's written) instead.
+7. **The red dashed arrows in "If it throws" are the alternative path:** an exception goes to a chain of HandlerExceptionResolvers, where an `@ExceptionHandler` method can return a `ProblemDetail` (a standard JSON error).
+8. **`afterCompletion` runs at the very end** on either path.
+
+So the one idea to take away: **a REST body is already sent before `postHandle`, so edit it with `ResponseBodyAdvice`, never an interceptor.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -71,6 +110,18 @@ After the servlet filters, `DispatcherServlet` asks a HandlerMapping for the han
 **In plain terms —** the checkpoint every request passes through — who are you (authentication) and may you do this (authorisation) — and why you get a 401 versus a 403.
 
 <Diagram id="spring-security-filter-chain" title={'How Spring Security filters a request'} height={845} />
+
+**Follow the flow (green arrows are the request that gets through, top to bottom):**
+
+1. **The servlet container knows only `DelegatingFilterProxy`** — a thin filter that just forwards into Spring — and hands it the request.
+2. **It passes the request to the `FilterChainProxy` bean** — the single Spring-managed filter that owns all security filtering.
+3. **`FilterChainProxy` runs the first `SecurityFilterChain`** — an ordered list of security filters — whose matcher (URL pattern) fits the request.
+4. **An authentication filter calls the `AuthenticationManager`** (usually `ProviderManager`) — the component that checks who you are — and stores the result in the `SecurityContextHolder`, where the current user is kept for the rest of the request. *Authentication* is the who-are-you check.
+5. **The `AuthorizationFilter`, last by default, decides whether you may do this.** *Authorization* is the may-you check.
+6. **The first red segment is wrong credentials:** authentication fails outright.
+7. **The second and third red segments are the 401-vs-403 split,** handled by `ExceptionTranslationFilter`: an anonymous (not-logged-in) user hitting a protected rule gets a **401** through the `AuthenticationEntryPoint` (go authenticate), while a logged-in user who lacks the required authority gets a **403** through the `AccessDeniedHandler` (known, but forbidden).
+
+So the one idea to take away: **401 means "I don't know who you are yet", 403 means "I know you and you still can't" — the same denied access, split by whether you're authenticated.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
@@ -91,6 +142,18 @@ The servlet container only knows `DelegatingFilterProxy`; it hands the request t
 
 <Diagram id="spring-transactional-proxy" title={'What happens when you call a @Transactional method'} height={874} />
 
+**Follow the flow (green arrows from the caller through the proxy to your object and back):**
+
+1. **The caller doesn't hold your bean — it holds an AOP proxy.** A *proxy* is a stand-in object Spring puts in front of yours to add behaviour; *AOP* just means code applied around your methods.
+2. **The call hits the proxy's `TransactionInterceptor`** — the piece that runs all the transaction logic around your method.
+3. **It asks the `PlatformTransactionManager`** — Spring's handle on the database transaction — to start a transaction, following the *propagation* setting (the rule for whether to join an existing transaction or open a new one).
+4. **The proxy calls your real method,** which does its database work.
+5. **On a clean return** (green arrow back) the interceptor commits.
+6. **The red dashed rollback path:** if your method throws, it rolls back — but by default only a `RuntimeException` (an unchecked error) or `Error` triggers a rollback; a checked exception still commits.
+7. **The other red dashed arrow is the self-invocation pitfall:** a `this.audit()` call to another method in the same bean goes straight to the object, skipping the proxy — so that method's own `@Transactional` is ignored.
+
+So the one idea to take away: **the transaction lives in the proxy, so a checked exception commits and an in-class `this.` call gets no transaction at all.**
+
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
 
@@ -109,6 +172,18 @@ The servlet container only knows `DelegatingFilterProxy`; it hands the request t
 **In plain terms —** how a repository interface with no code behind it still runs queries — Spring writes the implementation for you — and why you must keep what `save()` hands back.
 
 <Diagram id="spring-data-repository" title={'What a Spring Data JPA repository call does'} height={745} />
+
+**Follow the flow (top to bottom: purple dashed arrows run once at startup, green arrows are your calls):**
+
+1. **Your repository interface has no code you wrote — Spring backs it with a proxy,** a generated stand-in object that implements the interface for you.
+2. **The purple dashed arrows run once at startup:** for each query method Spring resolves a query — it uses a `@Query` if present, then a *named query*, otherwise it derives the SQL from the method name (e.g. `findByEmail`).
+3. **CRUD methods** — the create/read/update/delete basics like `save` — **are delegated to `SimpleJpaRepository`,** Spring's built-in implementation.
+4. **When you call `save`** (green arrow), it checks whether the entity is new.
+5. **For a new entity it calls `persist`** — which inserts a brand-new row and keeps tracking your exact object.
+6. **For an existing one it calls `merge`** (the red dashed arrow) — which copies your data onto a *different*, managed object and returns that copy; your original stays untracked.
+7. **So changes you later make to the object you passed in may never be saved** — always keep and use `save`'s return value.
+
+So the one idea to take away: **`merge` hands back a different object than you gave it, so `x = repo.save(x)` is the only safe habit.**
 
 <details class="dj-detail">
 <summary>For engineers — the precise version</summary>
